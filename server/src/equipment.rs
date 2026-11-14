@@ -143,7 +143,7 @@ pub fn build(
     ]))
 }
 
-/// Updates one owner's lock flag; the client packs kind above the low 32-bit equipment ID.
+/// Updates one owner's lock flag; PersonalEquipmentId packs kind above the low 32-bit equipment ID.
 pub fn change_locking(
     db: &mut Connection,
     player_id: i64,

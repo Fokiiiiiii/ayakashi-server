@@ -287,4 +287,12 @@ fn lock_change_decodes_personal_id_and_only_updates_owned_equipment() {
     );
     assert!(equipment::change_locking(&mut db, 0, weapon_personal_id, false).is_err());
     assert!(equipment::change_locking(&mut db, 1, 0, false).is_err());
+    assert!(equipment::change_locking(&mut db, 1, (3_i64 << 32) | 9001, false).is_err());
+    assert!(equipment::change_locking(
+        &mut db,
+        1,
+        (1_i64 << 32) | (i64::from(i32::MAX) + 1),
+        false
+    )
+    .is_err());
 }
