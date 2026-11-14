@@ -250,3 +250,41 @@ fn initialized_schema_builds_empty_contract_response() {
         assert!(field(&response, key).as_array().unwrap().is_empty());
     }
 }
+
+#[test]
+fn lock_change_decodes_personal_id_and_only_updates_owned_equipment() {
+    let (mut db, contracts) = setup();
+    for (player, equipment_id) in [(1, "1110001"), (2, "2110001")] {
+        db.execute(
+            "INSERT INTO player_equipments VALUES(?1,'9001',?2,'1','0','0','0','1','0','100')",
+            params![player, equipment_id],
+        )
+        .unwrap();
+    }
+
+    let weapon_personal_id = (1_i64 << 32) | 9001;
+    let armor_personal_id = (2_i64 << 32) | 9001;
+    equipment::change_locking(&mut db, 1, weapon_personal_id, true).unwrap();
+    assert!(equipment::change_locking(&mut db, 1, armor_personal_id, false).is_err());
+    assert!(equipment::change_locking(&mut db, 2, weapon_personal_id, true).is_err());
+
+    let player_one = equipment::build(&db, &contracts, 1).unwrap();
+    assert_eq!(
+        field(&player_one, "weaponDatas").as_array().unwrap()[0][6].as_str(),
+        Some("1")
+    );
+    let player_two = equipment::build(&db, &contracts, 2).unwrap();
+    assert_eq!(
+        field(&player_two, "armorDatas").as_array().unwrap()[0][6].as_str(),
+        Some("0")
+    );
+
+    equipment::change_locking(&mut db, 2, armor_personal_id, true).unwrap();
+    let player_two = equipment::build(&db, &contracts, 2).unwrap();
+    assert_eq!(
+        field(&player_two, "armorDatas").as_array().unwrap()[0][6].as_str(),
+        Some("1")
+    );
+    assert!(equipment::change_locking(&mut db, 0, weapon_personal_id, false).is_err());
+    assert!(equipment::change_locking(&mut db, 1, 0, false).is_err());
+}

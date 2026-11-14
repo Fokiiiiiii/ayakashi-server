@@ -143,6 +143,59 @@ pub fn build(
     ]))
 }
 
+/// Updates one owner's lock flag; the client packs kind above the low 32-bit equipment ID.
+pub fn change_locking(
+    db: &mut Connection,
+    player_id: i64,
+    personal_equipment_id: i64,
+    locking: bool,
+) -> Result<(), String> {
+    if player_id <= 0 || personal_equipment_id <= 0 {
+        return Err("invalid equipment owner or ID".into());
+    }
+
+    let packed_id = personal_equipment_id as u64;
+    let kind = packed_id >> 32;
+    let equipment_unique_id = packed_id & u32::MAX as u64;
+    if !(1..=2).contains(&kind)
+        || equipment_unique_id == 0
+        || equipment_unique_id > i32::MAX as u64
+        || packed_id != ((kind << 32) | equipment_unique_id)
+    {
+        return Err("invalid personal equipment ID".into());
+    }
+
+    let equipment_unique_id = equipment_unique_id.to_string();
+    let kind = kind.to_string();
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let equipment_id: Option<String> = tx
+        .query_row(
+            "SELECT equipment_id FROM player_equipments
+             WHERE player_id=?1 AND equipment_unique_id=?2",
+            rusqlite::params![player_id, equipment_unique_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let equipment_id = equipment_id.ok_or("equipment not found or not owned")?;
+    if equipment_kinds(&tx)?.get(&equipment_id).map(String::as_str) != Some(kind.as_str()) {
+        return Err("personal equipment kind does not match master data".into());
+    }
+
+    let locking = if locking { "1" } else { "0" };
+    let changed = tx
+        .execute(
+            "UPDATE player_equipments SET locking=?1
+             WHERE player_id=?2 AND equipment_unique_id=?3",
+            rusqlite::params![locking, player_id, equipment_unique_id],
+        )
+        .map_err(|e| e.to_string())?;
+    if changed != 1 {
+        return Err("equipment not found or not owned".into());
+    }
+    tx.commit().map_err(|e| e.to_string())
+}
+
 fn equipment_kinds(db: &Connection) -> Result<HashMap<String, String>, String> {
     let bytes: Option<Vec<u8>> = db
         .query_row(
