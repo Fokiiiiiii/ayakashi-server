@@ -367,6 +367,10 @@ impl Game {
                 let roster = crate::roster::build(&db, &self.contracts, path, player)?;
                 crate::home::preserve_existing_units(&db, path, player, roster)?
             }
+            "/api/SettingsChange" | "/api/SettingsFetch" => {
+                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
+                if path == "/api/SettingsChange" { crate::settings::update(&mut db, player, &request)? } else { crate::settings::fetch(&db, &self.contracts, player)? }
+            }
             "/api/EquipmentListFetch" => {
                 let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
                 crate::equipment::build(&db, &self.contracts, player)?

@@ -9,6 +9,7 @@ pub mod game;
 pub mod gacha;
 mod home;
 pub mod sdk;
+pub mod settings;
 
 use aes::Aes256;
 use base64::{engine::general_purpose::URL_SAFE, Engine};

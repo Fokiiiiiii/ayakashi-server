@@ -449,6 +449,123 @@ fn sort_settings_update_persists_exact_payload_per_authenticated_player() {
 
 
 #[test]
+fn settings_change_fetch_routes_accept_common_metadata_and_isolate_players() {
+    use rusqlite::OpenFlags;
+
+    let uri = "file:settings_change_fetch_players_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY, signature_id TEXT NOT NULL UNIQUE,
+             cipher_token BLOB NOT NULL, login_session TEXT NOT NULL);
+         CREATE TABLE player_features(player_id INTEGER NOT NULL, feature TEXT NOT NULL,
+             value BLOB, PRIMARY KEY(player_id,feature));
+         INSERT INTO players VALUES(1,'settings-sig-1',zeroblob(48),'settings-session-1');
+         INSERT INTO players VALUES(2,'settings-sig-2',zeroblob(48),'settings-session-2');",
+    )
+    .unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![5; 48]).unwrap();
+    let call = |path: &str, signature: &str, session: &str, settings: Vec<(&str, Value)>| {
+        let mut fields = vec![
+            (Value::from("loginSessionToken"), Value::from(session)),
+            (Value::from("supportDataFormat"), Value::from(2)),
+            (Value::from("platformType"), Value::from("1")),
+            (Value::from("ipAddress"), Value::from("127.0.0.1")),
+            (Value::from("fetchPolicy"), Value::from(0)),
+        ];
+        fields.extend(
+            settings
+                .into_iter()
+                .map(|(key, value)| (Value::from(key), value)),
+        );
+        let mut request = Vec::new();
+        write_value(&mut request, &Value::Map(fields)).unwrap();
+        let response = game.dispatch_guest(path, &request, signature)?;
+        let (reply_token, _) = game.credentials(signature)?;
+        let plaintext = unpack_binary(&reply_token, &response.body).map_err(str::to_owned)?;
+        Ok::<Value, String>(read_value(&mut Cursor::new(plaintext)).unwrap())
+    };
+
+    assert_eq!(
+        call(
+            "/api/SettingsChange",
+            "settings-sig-1",
+            "settings-session-1",
+            vec![
+                ("soundEnabled", Value::Boolean(true)),
+                ("bgmVolume", Value::F32(0.75)),
+                ("seVolume", Value::F32(0.5)),
+                ("voiceVolume", Value::F32(0.25)),
+                ("disabledAdvControlStatus", Value::from(4)),
+                ("advWindowOpacity", Value::from(70)),
+            ],
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    call(
+        "/api/SettingsChange",
+        "settings-sig-2",
+        "settings-session-2",
+        vec![
+            ("soundEnabled", Value::Boolean(false)),
+            ("bgmVolume", Value::F32(0.2)),
+        ],
+    )
+    .unwrap();
+
+    let first = call(
+        "/api/SettingsFetch",
+        "settings-sig-1",
+        "settings-session-1",
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(first["data"]["ownerUniqueId"].as_str(), Some("1"));
+    assert_eq!(first["data"]["soundEnabled"].as_str(), Some("1"));
+    assert_eq!(first["data"]["bgmVolume"].as_str(), Some("0.75"));
+    assert_eq!(first["data"]["seVolume"].as_str(), Some("0.5"));
+    assert_eq!(first["data"]["voiceVolume"].as_str(), Some("0.25"));
+    assert_eq!(first["data"]["advWindowOpacity"].as_str(), Some("70"));
+    assert_eq!(first["data"]["advControlStatus"].as_str(), Some("4"));
+
+    let second = call(
+        "/api/SettingsFetch",
+        "settings-sig-2",
+        "settings-session-2",
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(second["data"]["ownerUniqueId"].as_str(), Some("2"));
+    assert_eq!(second["data"]["soundEnabled"].as_str(), Some("0"));
+    assert_eq!(second["data"]["bgmVolume"].as_str(), Some("0.2"));
+    assert_eq!(second["data"]["seVolume"].as_str(), Some("0"));
+    assert_eq!(second["data"]["voiceVolume"].as_str(), Some("0"));
+
+    let saved: Vec<u8> = inspect
+        .query_row(
+            "SELECT value FROM player_features WHERE player_id=1 AND feature='settings'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let saved = read_value(&mut Cursor::new(saved)).unwrap();
+    let saved_keys: Vec<_> = saved
+        .as_map()
+        .unwrap()
+        .iter()
+        .map(|(key, _)| key.as_str().unwrap())
+        .collect();
+    for metadata in ["loginSessionToken", "supportDataFormat", "platformType", "ipAddress", "fetchPolicy"] {
+        assert!(!saved_keys.contains(&metadata), "stored common metadata: {metadata}");
+    }
+}
+
+
+#[test]
 fn authenticated_roster_fetch_keeps_unknown_and_duplicate_units() {
     use rusqlite::OpenFlags;
 
