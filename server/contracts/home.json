@@ -1,0 +1,2398 @@
+{
+  "/api/AliasListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "aliasUniqueId",
+          "ownerUniqueId",
+          "aliasId",
+          "obtainedCount",
+          "looked"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/AliasObtain": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ApFlowerPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "bonusReceived": {
+            "type": "numeric_string"
+          },
+          "level": {
+            "type": "numeric_string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "personalUniqueId": {
+            "type": "numeric_string"
+          },
+          "stockpileAp": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ApMileagePersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ApPotionListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "apPotionUniqueId",
+          "ownerUniqueId",
+          "apPotionId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/BattleSessionFetch": {
+    "fields": {
+      "started": {
+        "type": "int"
+      }
+    },
+    "type": "map"
+  },
+  "/api/BeastListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "beastUniqueId",
+          "ownerUniqueId",
+          "beastId",
+          "level",
+          "acquiredTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/BeastQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "cleared",
+          "clearTime",
+          "rewardReceivedWeeklyIdCsv",
+          "rewardReceivedFirstWeeklyIdCsv",
+          "rewardReceivableWeeklyIdCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/BondsBloomProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "unitUniqueId",
+          "experience",
+          "done"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/BoostItemListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "boostItemUniqueId",
+          "ownerUniqueId",
+          "boostItemId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/BoxGachaBuyRecordFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "boxGachaBuyRecordUniqueId",
+          "ownerUniqueId",
+          "boxGachaId",
+          "boughtCount",
+          "lastBuyTime",
+          "resetCount",
+          "emissionCountJson"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/BpPotionListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "bpPotionUniqueId",
+          "ownerUniqueId",
+          "bpPotionId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ChargedPaymentStoneListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "chargedPaymentStoneUniqueId",
+          "ownerUniqueId",
+          "chargedPaymentStoneId",
+          "issueCount",
+          "remainingCount",
+          "issueTime",
+          "lastConsumedTime",
+          "paidMoney"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ChatSessionFetch": {
+    "fields": {
+      "started": {
+        "type": "int"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ComebackPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "gachaExpiredTimeCsv": {
+            "type": "string"
+          },
+          "loginBonusExpiredTimeCsv": {
+            "type": "numeric_string"
+          },
+          "missionExpiredTimeCsv": {
+            "type": "string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "paymentItemExpiredTimeCsv": {
+            "type": "string"
+          },
+          "personalUniqueId": {
+            "type": "numeric_string"
+          },
+          "rightsGachaIdCsv": {
+            "type": "string"
+          },
+          "rightsLoginBonusIdCsv": {
+            "type": "string"
+          },
+          "rightsMissionIdCsv": {
+            "type": "string"
+          },
+          "rightsPaymentItemIdCsv": {
+            "type": "string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/DailyCheck": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/DailyInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "dailyUniqueId": {
+            "type": "numeric_string"
+          },
+          "equipmentEnhancementCount": {
+            "type": "numeric_string"
+          },
+          "expeditionReservedCount": {
+            "type": "numeric_string"
+          },
+          "gachaBoughtCount": {
+            "type": "numeric_string"
+          },
+          "guardianTalkBonusObtained": {
+            "type": "numeric_string"
+          },
+          "lastUpdateTime": {
+            "type": "int"
+          },
+          "obtainedGuildPoint": {
+            "type": "numeric_string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "specialQuestClearCount": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/EmblemListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "emblemUniqueId",
+          "ownerUniqueId",
+          "emblemId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/EquipmentListFetch": {
+    "fields": {
+      "armorDatas": {
+        "type": "array"
+      },
+      "enchantDatas": {
+        "type": "array"
+      },
+      "enchantHeader": {
+        "fields": [
+          "enchantUniqueId",
+          "ownerUniqueId",
+          "recipeRarityId",
+          "skillId1",
+          "skillId2",
+          "skillId3",
+          "skillId4",
+          "skillId5",
+          "enchantableTarget",
+          "originRecipeTransferUniqueId"
+        ],
+        "type": "header"
+      },
+      "header": {
+        "fields": [
+          "equipmentUniqueId",
+          "ownerUniqueId",
+          "equipmentId",
+          "equipmentLevelId",
+          "experience",
+          "limitBreakCount",
+          "locking",
+          "obtainedNumber",
+          "forgingEnchantUniqueId",
+          "acquiredTime"
+        ],
+        "type": "header"
+      },
+      "weaponDatas": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/EquipmentMaterialListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "materialUniqueId",
+          "ownerUniqueId",
+          "materialId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/EquipmentPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/EquipmentRecordListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "equipmentRecordUniqueId",
+          "ownerUniqueId",
+          "equipmentId",
+          "obtainedCount",
+          "growthConsumedCountCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/EventQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "eventQuestProgressUniqueId",
+          "ownerUniqueId",
+          "eventQuestId",
+          "clearCount",
+          "dailyChallengeCount",
+          "dailyExLevelClearCount",
+          "lastChallengedLevelId",
+          "levelClearCountCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ExchangeItemListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "exchangeItemUniqueId",
+          "ownerUniqueId",
+          "exchangeItemId",
+          "havingCount",
+          "obtainedCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ExpeditionPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ExpeditionPlanListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "planUniqueId",
+          "ownerUniqueId",
+          "state",
+          "expeditionId",
+          "promotedRankId",
+          "promotionReservedUniqueId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ExpeditionRecordListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "recordUniqueId",
+          "ownerUniqueId",
+          "expeditionId",
+          "acceptedCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ExpeditionReservedListFetch": {
+    "fields": {
+      "header": {
+        "fields": [
+          "reservedUniqueId",
+          "ownerUniqueId",
+          "state",
+          "expeditionId",
+          "promotedRankId",
+          "unitUniqueId1",
+          "unitUniqueId2",
+          "unitUniqueId3",
+          "unitUniqueId4",
+          "unitUniqueId5",
+          "unitUniqueId6",
+          "totalBattlePower",
+          "bonusUnitCount",
+          "requiredSeconds",
+          "reservedNumber",
+          "departureTime",
+          "result",
+          "greatSuccessPlusRate"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/FairyListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "fairyUniqueId",
+          "ownerUniqueId",
+          "fairyId",
+          "riseGrade",
+          "level",
+          "experience"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ForceMarchPersonalListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "personalUniqueId",
+          "ownerUniqueId",
+          "eventId",
+          "partyUniqueId",
+          "supportIdCsv",
+          "supportEquipperSlotIndexCsv",
+          "bestClearLevel"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ForgingAnalysisLevelFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ForgingPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ForgingRecipeListFetch": {
+    "fields": {
+      "header": {
+        "fields": [
+          "recipeUniqueId",
+          "ownerUniqueId",
+          "rarityId",
+          "skillId1",
+          "skillId2",
+          "skillId3",
+          "skillId4",
+          "skillId5",
+          "enchantableTarget",
+          "remainingUseableCount",
+          "originSlateId",
+          "acquiredTime",
+          "locking",
+          "obtainedNumber",
+          "originRecipeTransferUniqueId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ForgingRecipeTransferListFetch": {
+    "fields": {
+      "header": {
+        "fields": [
+          "recipeTransferUniqueId",
+          "issuedOwnerUniqueId",
+          "recipeTransferCode",
+          "issueTime",
+          "expiredTime",
+          "receivedOwnerUniqueId",
+          "receivedTime",
+          "rarityId",
+          "skillId1",
+          "skillId2",
+          "skillId3",
+          "skillId4",
+          "skillId5",
+          "enchantableTarget"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GachaBuyRecordFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "gachaBuyRecordUniqueId",
+          "ownerUniqueId",
+          "gachaId",
+          "boughtCount",
+          "dailyBoughtCount",
+          "weeklyBoughtCount",
+          "monthlyBoughtCount",
+          "lastBuyTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GachaPickUpFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "gachaPickUpUniqueId",
+          "ownerUniqueId",
+          "gachaId",
+          "gachaGroupId",
+          "selectRewardKind",
+          "selectRewardId",
+          "selectTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GachaPointListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "gachaPointUniqueId",
+          "ownerUniqueId",
+          "gachaPointId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GachaSimulationProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "gachaId",
+          "temporaryLotteryResultJson",
+          "keepLotteryResultJson1",
+          "keepLotteryResultJson2",
+          "keepLotteryResultJson3"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GachaTicketListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "gachaTicketUniqueId",
+          "ownerUniqueId",
+          "gachaTicketId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GalleryListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "galleryUniqueId",
+          "ownerUniqueId",
+          "galleryId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GameTermsReadListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "gameTermsReadUniqueId",
+          "ownerUniqueId",
+          "gameTermsKind",
+          "platformType",
+          "readVersionCode"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GoldCatPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GuildBattlePersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GuildBattlePersonalRecordInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GuildJoinRequestListFetch": {
+    "fields": {
+      "givenDatas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "guildJoinRequestUniqueId",
+          "originOwnerUniqueId",
+          "targetGuildUniqueId",
+          "guildJoinRequestState",
+          "requestTime"
+        ],
+        "type": "header"
+      },
+      "takenDatas": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GuildPracticePersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GuildPracticeQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "cleared",
+          "fastClearSeconds",
+          "partyRecordBinary"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/GuildPracticeTeamInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/HaremBrowseListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "haremBrowseUniqueId",
+          "ownerUniqueId",
+          "haremId",
+          "browseCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/HaremEpisodePersonalRecordInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/InformationReadListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "informationReadUniqueId",
+          "ownerUniqueId",
+          "informationId",
+          "read"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/InvasionAreaProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "clearSituationId",
+          "bestHighScore",
+          "receivedScoreRewardIdCsv",
+          "lastResetTime",
+          "expiredTime",
+          "isReset"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/InvasionPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/InvasionQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "cleared",
+          "highScore",
+          "partyRecordBinary",
+          "questRecordBinary",
+          "receivedWaveRewardIdCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LandFrenzyPersonalProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "defeatedCount",
+          "receivedWorldDefeatRewardIdCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LetterPieceListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "letterPieceUniqueId",
+          "ownerUniqueId",
+          "letterPieceId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LimitBreakItemListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "limitBreakItemUniqueId",
+          "ownerUniqueId",
+          "limitBreakItemId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LimitedTimeForgingSlateAnalyzeProgressFetch": {
+    "fields": {
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "analyzeCount",
+          "limitedTimeMissionId",
+          "startTime",
+          "resetTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LimitedTimeHaremPlayProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "clearCount",
+          "updateTime",
+          "missionId",
+          "startTime",
+          "resetTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LimitedTimeItemObtainedProgressFetch": {
+    "fields": {
+      "header": {
+        "fields": [
+          "itemObtainedProgressUniqueId",
+          "ownerUniqueId",
+          "rewardKind",
+          "rewardId",
+          "obtainedAmount",
+          "limitedTimeMissionId",
+          "startTime",
+          "resetTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LimitedTimeShopPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LimitedTimeSpecialQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "specialQuestId",
+          "clearCount",
+          "updateTime",
+          "targetMissionIdCsv",
+          "startTime",
+          "resetTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LoginBonusCheck": {
+    "fields": {
+      "loginBonusIds": {
+        "type": "array"
+      },
+      "passportDayses": {
+        "type": "array"
+      },
+      "passportIds": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/LoginBonusProgressListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "loginBonusUniqueId",
+          "ownerUniqueId",
+          "loginBonusId",
+          "days",
+          "lastUpdateTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MainQuestProgressFetch": {
+    "fields": {
+      "episodeDatas": {
+        "type": "array"
+      },
+      "episodeHeader": {
+        "fields": [
+          "mainQuestEpisodeProgressUniqueId",
+          "ownerUniqueId",
+          "mainQuestEpisodeId",
+          "mainQuestProgressStatus"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MenuSituationSaveInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "encodedBinary": {
+            "type": "string"
+          },
+          "menuSituationSaveUniqueId": {
+            "type": "numeric_string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MissionProgressListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "missionUniqueId",
+          "ownerUniqueId",
+          "missionId",
+          "rewardReceived",
+          "doneCount",
+          "progressRate",
+          "clearedTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MissionSituationSaveInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "encodedBinary": {
+            "type": "string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "saveUniqueId": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MonthlyInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "lastUpdateTime": {
+            "type": "int"
+          },
+          "monthlyUniqueId": {
+            "type": "numeric_string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MyPageBackgroundListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "myPageBackgroundUniqueId",
+          "ownerUniqueId",
+          "myPageBackgroundId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MyPageGalleryShowOrderInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/MyPagePartyInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/OnmyoManaKindLevelListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "onmyoManaKindLevelUniqueId",
+          "ownerUniqueId",
+          "unitManaKind",
+          "manaKindLevel",
+          "potentialOpenCount",
+          "openGrade"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/OnmyoSkillEXListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "onmyoSkillEXUniqueId",
+          "ownerUniqueId",
+          "onmyoSkillEXGroupId",
+          "openGrade"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/OnmyoSkillListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "onmyoSkillUniqueId",
+          "ownerUniqueId",
+          "onmyoSkillId",
+          "levelId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/OwnerActiveNotify": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/OwnerInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "accountCreatedTime": {
+            "type": "int"
+          },
+          "ap": {
+            "type": "numeric_string"
+          },
+          "belongingGuildUniqueId": {
+            "type": "numeric_string"
+          },
+          "birthday": {
+            "type": "numeric_string"
+          },
+          "bp": {
+            "type": "numeric_string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "freePaymentStoneCount": {
+            "type": "numeric_string"
+          },
+          "gameMoneyCount": {
+            "type": "numeric_string"
+          },
+          "havingGalleryCount": {
+            "type": "numeric_string"
+          },
+          "havingUnitCount": {
+            "type": "numeric_string"
+          },
+          "lastApRecoveryTime": {
+            "type": "int"
+          },
+          "lastBpRecoveryTime": {
+            "type": "int"
+          },
+          "lastGuildLeavingTime": {
+            "type": "int"
+          },
+          "lastPlayTime": {
+            "type": "numeric_string"
+          },
+          "lastUsedPartyUniqueId": {
+            "type": "numeric_string"
+          },
+          "limitApPlus": {
+            "type": "numeric_string"
+          },
+          "limitBpPlus": {
+            "type": "numeric_string"
+          },
+          "maxApPlus": {
+            "type": "numeric_string"
+          },
+          "maxBpPlus": {
+            "type": "numeric_string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "selectedMyPageBackgroundUniqueId": {
+            "type": "numeric_string"
+          },
+          "settingsAliasCount": {
+            "type": "numeric_string"
+          },
+          "settingsAliasId": {
+            "type": "numeric_string"
+          },
+          "userExperience": {
+            "type": "numeric_string"
+          },
+          "userIconId": {
+            "type": "numeric_string"
+          },
+          "userIconKind": {
+            "type": "numeric_string"
+          },
+          "userLevelId": {
+            "type": "numeric_string"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "userSearchId": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/OwnerRecordInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "bestContinuousLoginDays": {
+            "type": "numeric_string"
+          },
+          "continuousLoginDays": {
+            "type": "numeric_string"
+          },
+          "equipmentObtainedCount": {
+            "type": "numeric_string"
+          },
+          "lastPlayedMainQuestEpisodeId": {
+            "type": "numeric_string"
+          },
+          "ownerStatus": {
+            "type": "numeric_string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "presentReceivedCount": {
+            "type": "numeric_string"
+          },
+          "readSubTutorialIdCsv": {
+            "type": "string"
+          },
+          "reliefRaidEventBossUniqueIdCsv": {
+            "type": "string"
+          },
+          "sceneChangeSceneIdCsv": {
+            "type": "string"
+          },
+          "sentInitialPresentIdCsv": {
+            "type": "numeric_string"
+          },
+          "todaySkipInformationVisualIdCsv": {
+            "type": "string"
+          },
+          "totalLoginDays": {
+            "type": "numeric_string"
+          },
+          "tutorialCompletedTime": {
+            "type": "int"
+          },
+          "tutorialStep": {
+            "type": "numeric_string"
+          },
+          "userNameChangeCount": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PandemoniumPersonalInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PandemoniumQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "bestScore",
+          "partyRecordBinary",
+          "challengeCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PandemoniumResultInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PartyListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "partyUniqueId",
+          "ownerUniqueId",
+          "partyCategory",
+          "name",
+          "unitUniqueId1",
+          "weaponEquipmentUniqueId1",
+          "armorEquipmentUniqueId1",
+          "unitUniqueId2",
+          "weaponEquipmentUniqueId2",
+          "armorEquipmentUniqueId2",
+          "unitUniqueId3",
+          "weaponEquipmentUniqueId3",
+          "armorEquipmentUniqueId3",
+          "unitUniqueId4",
+          "weaponEquipmentUniqueId4",
+          "armorEquipmentUniqueId4",
+          "unitUniqueId5",
+          "weaponEquipmentUniqueId5",
+          "armorEquipmentUniqueId5",
+          "unitUniqueId6",
+          "weaponEquipmentUniqueId6",
+          "armorEquipmentUniqueId6",
+          "fairyUniqueId1",
+          "fairyUniqueId2",
+          "fairyUniqueId3",
+          "beastUniqueId1"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PassportListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "passportUniqueId",
+          "ownerUniqueId",
+          "passportId",
+          "durationDays",
+          "issueTime",
+          "activeStartTime",
+          "activeEndTime",
+          "paidMoney",
+          "dailyRewardGrantedDays",
+          "lastUpdateTime",
+          "accumulatedDays"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PaymentItemBuyRecordFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "paymentItemBuyRecordUniqueId",
+          "ownerUniqueId",
+          "paymentItemId",
+          "boughtCount",
+          "lastBuyTime",
+          "dailyBoughtCount",
+          "weeklyBoughtCount",
+          "monthlyBoughtCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PaymentItemMarkerFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PopularityEnemySupportListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "supportUniqueId",
+          "ownerUniqueId",
+          "eventId",
+          "popularityEnemyId",
+          "voteCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PopularityEventProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "eventId",
+          "unitTotalVoteCount",
+          "enemyTotalVoteCount",
+          "receivedUnitFanRewardIdCsv",
+          "receivedEnemyFanRewardIdCsv",
+          "guestTicketHavingCount",
+          "prologueRead"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PopularityGuestSupportListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "supportUniqueId",
+          "ownerUniqueId",
+          "eventId",
+          "popularityGuestId",
+          "voteCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PopularityUnitSupportListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "supportUniqueId",
+          "ownerUniqueId",
+          "eventId",
+          "popularityUnitId",
+          "voteCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PotentialOpenListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "potentialOpenUniqueId",
+          "unitUniqueId",
+          "potentialNodeId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/PresentListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "presentUniqueId",
+          "ownerUniqueId",
+          "rewardKind",
+          "rewardId",
+          "rewardAmount",
+          "description",
+          "distributionTime",
+          "receivableTerm"
+        ],
+        "type": "header"
+      },
+      "historyDatas": {
+        "type": "array"
+      },
+      "historyHeader": {
+        "fields": [
+          "presentHistoryUniqueId",
+          "ownerUniqueId",
+          "rewardKind",
+          "rewardId",
+          "rewardAmount",
+          "description",
+          "distributionTime",
+          "receivedTime",
+          "receivedNumber"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/RaidEventProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "raidEventProgressUniqueId",
+          "ownerUniqueId",
+          "raidEventId",
+          "rareLotteryContinuousLostCount",
+          "rareRegistrableCount",
+          "raidEventStatus",
+          "rareBossUniqueId",
+          "rareFightableCount",
+          "dailyRareDefeatedCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/RaidEventStoryProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "raidEventStoryProgressUniqueId",
+          "ownerUniqueId",
+          "raidEventStoryId",
+          "clearCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/RaidQuestBossListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "raidQuestBossUniqueId",
+          "originOwnerUniqueId",
+          "raidQuestBossId",
+          "raidQuestDifficulty",
+          "raidQuestBossState",
+          "appearanceTime",
+          "remainingHp",
+          "escapeTime",
+          "damageLogBinary",
+          "appearedRaidEventStoryId",
+          "appearedGuildBattleBossId",
+          "reliefRequestCount",
+          "lastReliefRequestTime",
+          "rewardReceiveLogBinary"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/RaidQuestBossRecordListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "raidQuestBossRecordUniqueId",
+          "ownerUniqueId",
+          "raidQuestBossId",
+          "raidQuestDifficulty",
+          "appearanceCount",
+          "defeatedCount",
+          "dailyEntryCount",
+          "oneFightDefeatedCount",
+          "dailyDefeatedCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/RuneListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "runeUniqueId",
+          "ownerUniqueId",
+          "runeId",
+          "havingCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/RushEventProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "rushEventId",
+          "bestDefeatedCount",
+          "receivedScoreRewardIdCsv",
+          "orderRewardReceived"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ScenarioReadRecordFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "recordUniqueId",
+          "ownerUniqueId",
+          "adventureId",
+          "playCount",
+          "skipCount",
+          "lastReadTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ScoreChallengeEventProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "eventId",
+          "totalBestScore"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ScoreChallengeQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "bestScore",
+          "bestRankGradeId",
+          "clearCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ScoreFightsPersonalRecordInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ScoreFightsQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "highScore",
+          "partyRecordBinary",
+          "receivedScoreRewardIdCsv",
+          "rankingRewardReceived"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ScoreFightsTeamProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "battleId",
+          "unitUniqueId1",
+          "unitUniqueId2",
+          "unitUniqueId3",
+          "unitUniqueId4",
+          "unitUniqueId5",
+          "unitUniqueId6",
+          "highScore",
+          "partyRecordBinary",
+          "nowHighScore",
+          "nowPartyRecordBinary",
+          "bestHighScore"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/SettingsFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "advControlStatus": {
+            "type": "numeric_string"
+          },
+          "advWindowOpacity": {
+            "type": "numeric_string"
+          },
+          "analyzedRecipeAutoSaleTarget": {
+            "type": "numeric_string"
+          },
+          "armorAutoSaleTarget": {
+            "type": "numeric_string"
+          },
+          "autoBattleEnabled": {
+            "type": "numeric_string"
+          },
+          "battleControlStatus": {
+            "type": "numeric_string"
+          },
+          "battleSpeed": {
+            "type": "numeric_string"
+          },
+          "bgmVolume": {
+            "type": "numeric_string"
+          },
+          "cutinPlayEnabled": {
+            "type": "numeric_string"
+          },
+          "myPageBrokenEnabled": {
+            "type": "numeric_string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "potentialMultiOpenEnabled": {
+            "type": "numeric_string"
+          },
+          "seVolume": {
+            "type": "numeric_string"
+          },
+          "settingsUniqueId": {
+            "type": "numeric_string"
+          },
+          "soundEnabled": {
+            "type": "numeric_string"
+          },
+          "voiceVolume": {
+            "type": "numeric_string"
+          },
+          "weaponAutoSaleTarget": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ShopBuyRecordFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "shopBuyRecordUniqueId",
+          "ownerUniqueId",
+          "shopGoodsId",
+          "boughtCount",
+          "lastBuyTime",
+          "dailyBoughtCount",
+          "weeklyBoughtCount",
+          "monthlyBoughtCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/ShopGoodsMarkerFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/SoloRaidPersonalInfoFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "personalUniqueId",
+          "ownerUniqueId",
+          "soloRaidId",
+          "rewardObtainableCount",
+          "lastHealTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/SoloRaidQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "fightingRemainingHp",
+          "bestGivenDamageValue",
+          "bestGivenDamageRate",
+          "defeatedCount",
+          "oneFightDefeatedCount",
+          "receivedFirstRewardIdCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/SortSettingsSaveInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "encodedBinary": {
+            "type": "string"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "sortSettingsSaveUniqueId": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  },
+  "/api/SpecialQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "specialQuestProgressUniqueId",
+          "ownerUniqueId",
+          "specialQuestId",
+          "clearCount",
+          "dailyChallengeCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/SpecialQuestSkipSessionFetch": {
+    "fields": {
+      "started": {
+        "type": "int"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TitleRewardInfoFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "titleRewardUniqueId",
+          "ownerUniqueId",
+          "titleRewardId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TitleSettingsFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestAnotherBattleProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "towerQuestAnotherBattleProgressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "floorNumber",
+          "battleNumber",
+          "clearTime",
+          "unitUniqueId1",
+          "weaponUniqueId1",
+          "armorUniqueId1",
+          "unitUniqueId2",
+          "weaponUniqueId2",
+          "armorUniqueId2",
+          "unitUniqueId3",
+          "weaponUniqueId3",
+          "armorUniqueId3",
+          "unitUniqueId4",
+          "weaponUniqueId4",
+          "armorUniqueId4",
+          "unitUniqueId5",
+          "weaponUniqueId5",
+          "armorUniqueId5",
+          "unitUniqueId6",
+          "weaponUniqueId6",
+          "armorUniqueId6",
+          "fairyUniqueId1",
+          "fairyUniqueId2",
+          "fairyUniqueId3",
+          "beastUniqueId1",
+          "supportIdCsv",
+          "supportEquipperUniqueIdCsv",
+          "partyRecordBinary",
+          "towerQuestLogBinary"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestAnotherFloorProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "towerQuestAnotherFloorProgressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "floorNumber",
+          "clearTime",
+          "rewardReceivedFirstGroupId",
+          "clearedBattleNumberCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestAnotherProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "towerQuestSeasonId",
+          "questId",
+          "clearFloorCount",
+          "rewardReceivedWeeklyIdCsv",
+          "rewardReceivedFirstWeeklyIdCsv",
+          "rewardReceivableWeeklyIdCsv",
+          "lastRewardReceived"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestNormalFloorProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "questId",
+          "floorNumber",
+          "clearTime",
+          "rewardReceivedFirstGroupId",
+          "rewardReceivedClearTimeIdCsv"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestNormalProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "towerQuestSeasonId",
+          "questId",
+          "clearFloorCount",
+          "rewardReceivedWeeklyIdCsv",
+          "rewardReceivedFirstWeeklyIdCsv",
+          "rewardReceivableWeeklyIdCsv",
+          "lastRewardReceived"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestNormalSkipFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "manaKind",
+          "skipEnableFloorCount"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "towerQuestProgressUniqueId",
+          "ownerUniqueId",
+          "towerQuestId",
+          "clearFloorNumber",
+          "pastBestClearFloorNumber",
+          "entryScheduleId"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TowerQuestSeasonProgressFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "progressUniqueId",
+          "ownerUniqueId",
+          "towerQuestSeasonId",
+          "clearQuestNormalFloorCount",
+          "rewardReceivedFirstQuestNormalAccumulationIdCsv",
+          "rewardReceivedQuestNormalAccumulationIdCsv",
+          "rewardReceivableQuestNormalAccumulationIdCsv",
+          "lastRewardReceived",
+          "towerQuestSkipExecuted"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/TransferInfoFetch": {
+    "fields": {
+      "data": {
+        "type": "array"
+      }
+    },
+    "type": "map"
+  },
+  "/api/UnitListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "unitUniqueId",
+          "ownerUniqueId",
+          "unitId",
+          "unitLevelId",
+          "experience",
+          "limitBreakCount",
+          "acquiredTime",
+          "obtainedCount",
+          "spiritGrade",
+          "bondsLevel",
+          "bondsExperience",
+          "rebornUnitId",
+          "mindGrade",
+          "iconUpdated"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/UnliquidatedPaymentItemListFetch": {
+    "fields": {
+      "datas": {
+        "type": "array"
+      },
+      "header": {
+        "fields": [
+          "paymentItemSettlementUniqueId",
+          "ownerUniqueId",
+          "paymentItemId",
+          "settlementToken",
+          "paymentItemSettlementState",
+          "orderedTime",
+          "paidTime",
+          "liquidatedTime"
+        ],
+        "type": "header"
+      }
+    },
+    "type": "map"
+  },
+  "/api/WeeklyInfoFetch": {
+    "fields": {
+      "data": {
+        "fields": {
+          "equipmentEnhancementCount": {
+            "type": "numeric_string"
+          },
+          "lastUpdateTime": {
+            "type": "int"
+          },
+          "ownerUniqueId": {
+            "type": "numeric_string"
+          },
+          "specialQuestClearCount": {
+            "type": "numeric_string"
+          },
+          "weeklyUniqueId": {
+            "type": "numeric_string"
+          }
+        },
+        "type": "map"
+      }
+    },
+    "type": "map"
+  }
+}

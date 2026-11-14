@@ -1,0 +1,11 @@
+/temp/
+/data/
+/target/
+/server/target/
+/.serena/
+/.codebase-memory/
+**/__pycache__/
+*.sqlite
+*.sqlite-*
+*.mitm
+*.pcapng

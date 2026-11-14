@@ -1,0 +1,2264 @@
+{
+  "1": {
+    "cache": "unm",
+    "method": "unique-fields",
+    "name": "Unit",
+    "version_match": true
+  },
+  "10": {
+    "cache": "barm",
+    "method": "unique-fields",
+    "name": "BattleRule",
+    "version_match": true
+  },
+  "100": {
+    "cache": "skefm",
+    "method": "unique-fields",
+    "name": "SkillEffect",
+    "version_match": true
+  },
+  "101": {
+    "cache": "heunm",
+    "method": "unique-fields",
+    "name": "HeroUnit",
+    "version_match": true
+  },
+  "102": {
+    "cache": "heungrm",
+    "method": "unique-fields",
+    "name": "HeroUnitGrowth",
+    "version_match": true
+  },
+  "103": {
+    "cache": "eqlm",
+    "method": "unique-fields",
+    "name": "EquipmentLevel",
+    "version_match": true
+  },
+  "104": {
+    "cache": "popkm",
+    "method": "unique-fields",
+    "name": "PotentialPowerKind",
+    "version_match": true
+  },
+  "105": {
+    "cache": "posm",
+    "method": "unique-fields",
+    "name": "PotentialSkill",
+    "version_match": true
+  },
+  "106": {
+    "cache": "pospm",
+    "method": "unique-fields",
+    "name": "PotentialSkillPower",
+    "version_match": true
+  },
+  "107": {
+    "cache": "enpaspm",
+    "method": "unique-fields",
+    "name": "EnemyPassiveSkillPower",
+    "version_match": true
+  },
+  "108": {
+    "cache": "pastcm",
+    "method": "unique-fields",
+    "name": "PaymentStoneConsumption",
+    "version_match": true
+  },
+  "109": {
+    "cache": "spqm",
+    "method": "unique-fields",
+    "name": "SpecialQuest",
+    "version_match": true
+  },
+  "11": {
+    "cache": "wam",
+    "method": "unique-fields",
+    "name": "Wave",
+    "version_match": true
+  },
+  "110": {
+    "cache": "unwkm",
+    "method": "unique-fields",
+    "name": "UnitWeaponKind",
+    "version_match": true
+  },
+  "111": {
+    "cache": "baaem",
+    "method": "unique-fields",
+    "name": "BattleAnyEffect",
+    "version_match": true
+  },
+  "112": {
+    "cache": "raqrtm",
+    "method": "unique-fields",
+    "name": "RaidQuestRewardTable",
+    "version_match": true
+  },
+  "113": {
+    "cache": "raqclm",
+    "method": "unique-fields",
+    "name": "RaidQuestContributionLevel",
+    "version_match": true
+  },
+  "115": {
+    "cache": "coem",
+    "method": "unique-fields",
+    "name": "CollectEvent",
+    "version_match": true
+  },
+  "116": {
+    "cache": "coeqm",
+    "method": "unique-fields",
+    "name": "CollectEventQuest",
+    "version_match": true
+  },
+  "118": {
+    "cache": "evqm",
+    "method": "unique-fields",
+    "name": "EventQuest",
+    "version_match": true
+  },
+  "119": {
+    "cache": "evqgm",
+    "method": "unique-fields",
+    "name": "EventQuestGrowth",
+    "version_match": true
+  },
+  "12": {
+    "cache": "waem",
+    "method": "unique-fields",
+    "name": "WaveEnemy",
+    "version_match": true
+  },
+  "120": {
+    "cache": "evqem",
+    "method": "unique-fields",
+    "name": "EventQuestEnemy",
+    "version_match": true
+  },
+  "121": {
+    "cache": "evqlsm",
+    "method": "unique-fields",
+    "name": "EventQuestLevelSettings",
+    "version_match": true
+  },
+  "122": {
+    "cache": "inprm",
+    "method": "unique-fields",
+    "name": "InitialPresent",
+    "version_match": true
+  },
+  "123": {
+    "cache": "inrem",
+    "method": "unique-fields",
+    "name": "InitialReward",
+    "version_match": true
+  },
+  "124": {
+    "cache": "unlm",
+    "method": "unique-fields",
+    "name": "UnitLevel",
+    "version_match": true
+  },
+  "125": {
+    "cache": "boim",
+    "method": "unique-fields",
+    "name": "BoostItem",
+    "version_match": true
+  },
+  "126": {
+    "cache": "gapm",
+    "method": "unique-fields",
+    "name": "GamePublishing",
+    "version_match": false
+  },
+  "127": {
+    "cache": "raem",
+    "method": "unique-fields",
+    "name": "RaidEvent",
+    "version_match": true
+  },
+  "128": {
+    "cache": "raesm",
+    "method": "unique-fields",
+    "name": "RaidEventStory",
+    "version_match": true
+  },
+  "129": {
+    "cache": "bogm",
+    "method": "unique-fields",
+    "name": "BoxGacha",
+    "version_match": true
+  },
+  "13": {
+    "cache": "sosm",
+    "method": "unique-fields",
+    "name": "SoundSe",
+    "version_match": true
+  },
+  "130": {
+    "cache": "bogtm",
+    "method": "unique-fields",
+    "name": "BoxGachaTable",
+    "version_match": true
+  },
+  "131": {
+    "cache": "bogem",
+    "method": "unique-fields",
+    "name": "BoxGachaEmission",
+    "version_match": true
+  },
+  "132": {
+    "cache": "sutm",
+    "method": "unique-fields",
+    "name": "SubTutorial",
+    "version_match": true
+  },
+  "133": {
+    "cache": "sutpm",
+    "method": "unique-fields",
+    "name": "SubTutorialPage",
+    "version_match": true
+  },
+  "134": {
+    "cache": "suttm",
+    "method": "unique-fields",
+    "name": "SubTutorialText",
+    "version_match": true
+  },
+  "135": {
+    "cache": "evqbm",
+    "method": "unique-fields",
+    "name": "EventQuestBattle",
+    "version_match": true
+  },
+  "136": {
+    "cache": "invm",
+    "method": "unique-fields",
+    "name": "InformationVisual",
+    "version_match": true
+  },
+  "137": {
+    "cache": "libim",
+    "method": "unique-fields",
+    "name": "LimitBreakItem",
+    "version_match": true
+  },
+  "138": {
+    "cache": "gubm",
+    "method": "unique-fields",
+    "name": "GuildBattle",
+    "version_match": true
+  },
+  "139": {
+    "cache": "gublm",
+    "method": "unique-fields",
+    "name": "GuildBattleLap",
+    "version_match": true
+  },
+  "14": {
+    "cache": "sobm",
+    "method": "unique-fields",
+    "name": "SoundBgm",
+    "version_match": true
+  },
+  "140": {
+    "cache": "gubbm",
+    "method": "unique-fields",
+    "name": "GuildBattleBoss",
+    "version_match": true
+  },
+  "141": {
+    "cache": "gubram",
+    "method": "unique-fields",
+    "name": "GuildBattleRanking",
+    "version_match": true
+  },
+  "142": {
+    "cache": "gubrem",
+    "method": "unique-fields",
+    "name": "GuildBattleReward",
+    "version_match": true
+  },
+  "143": {
+    "cache": "onsm",
+    "method": "unique-fields",
+    "name": "OnmyoSkill",
+    "version_match": true
+  },
+  "144": {
+    "cache": "onsgm",
+    "method": "unique-fields",
+    "name": "OnmyoSkillGrowth",
+    "version_match": true
+  },
+  "145": {
+    "cache": "onsrm",
+    "method": "unique-fields",
+    "name": "OnmyoSkillRank",
+    "version_match": true
+  },
+  "146": {
+    "cache": "onspm",
+    "method": "unique-fields",
+    "name": "OnmyoSkillPower",
+    "version_match": true
+  },
+  "147": {
+    "cache": "onbpm",
+    "method": "unique-fields",
+    "name": "OnmyoBoostPrice",
+    "version_match": true
+  },
+  "148": {
+    "cache": "onbcm",
+    "method": "unique-fields",
+    "name": "OnmyoBoostCapacity",
+    "version_match": true
+  },
+  "149": {
+    "cache": "onbbpm",
+    "method": "unique-fields",
+    "name": "OnmyoBoostBattlePower",
+    "version_match": true
+  },
+  "15": {
+    "cache": "sovm",
+    "method": "unique-fields",
+    "name": "SoundVoice",
+    "version_match": true
+  },
+  "152": {
+    "cache": "eqbm",
+    "method": "unique-fields",
+    "name": "EquipmentBonus",
+    "version_match": true
+  },
+  "154": {
+    "cache": "gatem",
+    "method": "unique-fields",
+    "name": "GameTerms",
+    "version_match": true
+  },
+  "156": {
+    "cache": "gacm",
+    "method": "unique-fields",
+    "name": "GachaCaution",
+    "version_match": true
+  },
+  "157": {
+    "cache": "toqsm",
+    "method": "unique-fields",
+    "name": "TowerQuestSchedule",
+    "version_match": true
+  },
+  "158": {
+    "cache": "toqm",
+    "method": "unique-fields",
+    "name": "TowerQuest",
+    "version_match": true
+  },
+  "159": {
+    "cache": "toqfm",
+    "method": "unique-fields",
+    "name": "TowerQuestFloor",
+    "version_match": true
+  },
+  "16": {
+    "cache": "drm",
+    "method": "unique-fields",
+    "name": "Drop",
+    "version_match": true
+  },
+  "160": {
+    "cache": "toqcm",
+    "method": "unique-fields",
+    "name": "TowerQuestCloud",
+    "version_match": true
+  },
+  "161": {
+    "cache": "toqbgm",
+    "method": "unique-fields",
+    "name": "TowerQuestBackground",
+    "version_match": true
+  },
+  "162": {
+    "cache": "toqbam",
+    "method": "unique-fields",
+    "name": "TowerQuestBattle",
+    "version_match": true
+  },
+  "163": {
+    "cache": "toqrm",
+    "method": "unique-fields",
+    "name": "TowerQuestReward",
+    "version_match": true
+  },
+  "164": {
+    "cache": "toqbsm",
+    "method": "unique-fields",
+    "name": "TowerQuestBasicSettings",
+    "version_match": true
+  },
+  "165": {
+    "cache": "toqgm",
+    "method": "unique-fields",
+    "name": "TowerQuestGrowth",
+    "version_match": true
+  },
+  "166": {
+    "cache": "toqem",
+    "method": "unique-fields",
+    "name": "TowerQuestEnemy",
+    "version_match": true
+  },
+  "167": {
+    "cache": "sccem",
+    "method": "unique-fields",
+    "name": "ScoreChallengeEvent",
+    "version_match": true
+  },
+  "168": {
+    "cache": "sccqm",
+    "method": "unique-fields",
+    "name": "ScoreChallengeQuest",
+    "version_match": true
+  },
+  "169": {
+    "cache": "sccbm",
+    "method": "unique-fields",
+    "name": "ScoreChallengeBattle",
+    "version_match": true
+  },
+  "170": {
+    "cache": "sccgm",
+    "method": "unique-fields",
+    "name": "ScoreChallengeGrowth",
+    "version_match": true
+  },
+  "171": {
+    "cache": "sccenm",
+    "method": "unique-fields",
+    "name": "ScoreChallengeEnemy",
+    "version_match": true
+  },
+  "172": {
+    "cache": "sccrm",
+    "method": "unique-fields",
+    "name": "ScoreChallengeRank",
+    "version_match": true
+  },
+  "173": {
+    "cache": "sccbom",
+    "method": "unique-fields",
+    "name": "ScoreChallengeBonus",
+    "version_match": true
+  },
+  "174": {
+    "cache": "adm",
+    "method": "unique-fields",
+    "name": "AdviceMission",
+    "version_match": true
+  },
+  "175": {
+    "cache": "ex",
+    "method": "unique-fields",
+    "name": "Expedition",
+    "version_match": true
+  },
+  "176": {
+    "cache": "exli",
+    "method": "unique-fields",
+    "name": "ExpeditionLimitation",
+    "version_match": true
+  },
+  "177": {
+    "cache": "exlo",
+    "method": "unique-fields",
+    "name": "ExpeditionLottery",
+    "version_match": true
+  },
+  "178": {
+    "cache": "expr",
+    "method": "unique-fields",
+    "name": "ExpeditionPromotion",
+    "version_match": true
+  },
+  "179": {
+    "cache": "exra",
+    "method": "unique-fields",
+    "name": "ExpeditionRank",
+    "version_match": true
+  },
+  "18": {
+    "cache": "maqcm",
+    "method": "unique-fields",
+    "name": "MainQuestChapter",
+    "version_match": true
+  },
+  "180": {
+    "cache": "exre",
+    "method": "unique-fields",
+    "name": "ExpeditionResult",
+    "version_match": true
+  },
+  "181": {
+    "cache": "exbs",
+    "method": "unique-fields",
+    "name": "ExpeditionBasicSettings",
+    "version_match": true
+  },
+  "182": {
+    "cache": "exms",
+    "method": "unique-fields",
+    "name": "ExpeditionMotionSettings",
+    "version_match": true
+  },
+  "183": {
+    "cache": "fosl",
+    "method": "unique-fields",
+    "name": "ForgingSlate",
+    "version_match": true
+  },
+  "184": {
+    "cache": "foslat",
+    "method": "unique-fields",
+    "name": "ForgingSlateAnalysisTable",
+    "version_match": true
+  },
+  "185": {
+    "cache": "folct",
+    "method": "unique-fields",
+    "name": "ForgingLuckChangeTable",
+    "version_match": true
+  },
+  "186": {
+    "cache": "forr",
+    "method": "unique-fields",
+    "name": "ForgingRecipeRarity",
+    "version_match": true
+  },
+  "187": {
+    "cache": "foskslt",
+    "method": "unique-fields",
+    "name": "ForgingSkillSlotLotteryTable",
+    "version_match": true
+  },
+  "188": {
+    "cache": "foskl",
+    "method": "unique-fields",
+    "name": "ForgingSkillLottery",
+    "version_match": true
+  },
+  "189": {
+    "cache": "fosk",
+    "method": "unique-fields",
+    "name": "ForgingSkill",
+    "version_match": true
+  },
+  "190": {
+    "cache": "foskp",
+    "method": "unique-fields",
+    "name": "ForgingSkillPower",
+    "version_match": true
+  },
+  "191": {
+    "cache": "foetl",
+    "method": "unique-fields",
+    "name": "ForgingEnchantableTargetLottery",
+    "version_match": true
+  },
+  "192": {
+    "cache": "fors",
+    "method": "unique-fields",
+    "name": "ForgingRecipeSale",
+    "version_match": true
+  },
+  "193": {
+    "cache": "fobs",
+    "method": "unique-fields",
+    "name": "ForgingBasicSettings",
+    "version_match": true
+  },
+  "194": {
+    "cache": "spg",
+    "method": "unique-fields",
+    "name": "SpiritGrowth",
+    "version_match": true
+  },
+  "195": {
+    "cache": "spc",
+    "method": "unique-fields",
+    "name": "SpiritCost",
+    "version_match": true
+  },
+  "196": {
+    "cache": "spbs",
+    "method": "unique-fields",
+    "name": "SpiritBasicSettings",
+    "version_match": true
+  },
+  "197": {
+    "cache": "tid",
+    "method": "unique-fields",
+    "name": "TitleDesign",
+    "version_match": true
+  },
+  "198": {
+    "cache": "gugim",
+    "method": "unique-fields",
+    "name": "GuildGift",
+    "version_match": true
+  },
+  "199": {
+    "cache": "gubsm",
+    "method": "unique-fields",
+    "name": "GuildBasicSettings",
+    "version_match": true
+  },
+  "2": {
+    "cache": "unrm",
+    "method": "unique-fields",
+    "name": "UnitRarity",
+    "version_match": true
+  },
+  "200": {
+    "cache": "gurem",
+    "method": "unique-fields",
+    "name": "GuardianReaction",
+    "version_match": true
+  },
+  "201": {
+    "cache": "mebsm",
+    "method": "unique-fields",
+    "name": "MemoriesBasicSettings",
+    "version_match": true
+  },
+  "202": {
+    "cache": "unlorm",
+    "method": "unique-fields",
+    "name": "UnitLimitOverReward",
+    "version_match": true
+  },
+  "203": {
+    "cache": "garm",
+    "method": "unique-fields",
+    "name": "GachaReel",
+    "version_match": true
+  },
+  "204": {
+    "cache": "nprem",
+    "method": "unique-fields",
+    "name": "NpcReaction",
+    "version_match": true
+  },
+  "205": {
+    "cache": "wabom",
+    "method": "unique-fields",
+    "name": "WaveBoss",
+    "version_match": true
+  },
+  "206": {
+    "cache": "parm",
+    "method": "unique-fields",
+    "name": "PassportReward",
+    "version_match": true
+  },
+  "207": {
+    "cache": "pagbm",
+    "method": "unique-fields",
+    "name": "PassportGameBonus",
+    "version_match": true
+  },
+  "208": {
+    "cache": "pabsm",
+    "method": "unique-fields",
+    "name": "PassportBasicSettings",
+    "version_match": true
+  },
+  "21": {
+    "cache": "maqem",
+    "method": "unique-fields",
+    "name": "MainQuestEpisode",
+    "version_match": true
+  },
+  "210": {
+    "cache": "fam",
+    "method": "unique-fields",
+    "name": "Fairy",
+    "version_match": true
+  },
+  "211": {
+    "cache": "fagm",
+    "method": "unique-fields",
+    "name": "FairyGrowth",
+    "version_match": true
+  },
+  "212": {
+    "cache": "faspm",
+    "method": "fields-and-version",
+    "name": "FairySkillPower",
+    "version_match": true
+  },
+  "213": {
+    "cache": "farm",
+    "method": "unique-fields",
+    "name": "FairyRise",
+    "version_match": true
+  },
+  "214": {
+    "cache": "falm",
+    "method": "unique-fields",
+    "name": "FairyLevel",
+    "version_match": true
+  },
+  "215": {
+    "cache": "famm",
+    "method": "unique-fields",
+    "name": "FairyMaterial",
+    "version_match": true
+  },
+  "22": {
+    "cache": "maqm",
+    "method": "unique-fields",
+    "name": "MainQuest",
+    "version_match": true
+  },
+  "220": {
+    "cache": "popevm",
+    "method": "unique-fields",
+    "name": "PopularityEvent",
+    "version_match": true
+  },
+  "221": {
+    "cache": "popunem",
+    "method": "unique-fields",
+    "name": "PopularityUnitEntry",
+    "version_match": true
+  },
+  "222": {
+    "cache": "popunm",
+    "method": "unique-fields",
+    "name": "PopularityUnit",
+    "version_match": true
+  },
+  "223": {
+    "cache": "popenem",
+    "method": "unique-fields",
+    "name": "PopularityEnemyEntry",
+    "version_match": true
+  },
+  "224": {
+    "cache": "popenm",
+    "method": "unique-fields",
+    "name": "PopularityEnemy",
+    "version_match": true
+  },
+  "225": {
+    "cache": "popguem",
+    "method": "unique-fields",
+    "name": "PopularityGuestEntry",
+    "version_match": true
+  },
+  "226": {
+    "cache": "popgum",
+    "method": "unique-fields",
+    "name": "PopularityGuest",
+    "version_match": true
+  },
+  "227": {
+    "cache": "popfarm",
+    "method": "unique-fields",
+    "name": "PopularityFanReward",
+    "version_match": true
+  },
+  "228": {
+    "cache": "tr",
+    "method": "unique-fields",
+    "name": "Trailer",
+    "version_match": true
+  },
+  "229": {
+    "cache": "skrom",
+    "method": "unique-fields",
+    "name": "SkillRoutine",
+    "version_match": true
+  },
+  "230": {
+    "cache": "shspm",
+    "method": "unique-fields",
+    "name": "ShopScenePrice",
+    "version_match": true
+  },
+  "231": {
+    "cache": "shbm",
+    "method": "unique-fields",
+    "name": "ShopBanner",
+    "version_match": true
+  },
+  "232": {
+    "cache": "shmm",
+    "method": "unique-fields",
+    "name": "ShopMenu",
+    "version_match": true
+  },
+  "233": {
+    "cache": "scfem",
+    "method": "unique-fields",
+    "name": "ScoreFightsEvent",
+    "version_match": true
+  },
+  "234": {
+    "cache": "scfqm",
+    "method": "unique-fields",
+    "name": "ScoreFightsQuest",
+    "version_match": true
+  },
+  "235": {
+    "cache": "scftm",
+    "method": "unique-fields",
+    "name": "ScoreFightsTheme",
+    "version_match": true
+  },
+  "236": {
+    "cache": "scfucm",
+    "method": "unique-fields",
+    "name": "ScoreFightsUnitCategory",
+    "version_match": true
+  },
+  "237": {
+    "cache": "scfssm",
+    "method": "fields-and-version",
+    "name": "ScoreFightsScoreSettings",
+    "version_match": true
+  },
+  "238": {
+    "cache": "scfgsm",
+    "method": "unique-fields",
+    "name": "ScoreFightsGradeSettings",
+    "version_match": true
+  },
+  "239": {
+    "cache": "scfglm",
+    "method": "unique-fields",
+    "name": "ScoreFightsGradeLevel",
+    "version_match": true
+  },
+  "24": {
+    "cache": "raqbm",
+    "method": "unique-fields",
+    "name": "RaidQuestBoss",
+    "version_match": true
+  },
+  "240": {
+    "cache": "scfsrm",
+    "method": "unique-fields",
+    "name": "ScoreFightsScoreReward",
+    "version_match": true
+  },
+  "241": {
+    "cache": "scfrm",
+    "method": "unique-fields",
+    "name": "ScoreFightsRanking",
+    "version_match": true
+  },
+  "242": {
+    "cache": "scfbsm",
+    "method": "unique-fields",
+    "name": "ScoreFightsBasicSettings",
+    "version_match": true
+  },
+  "243": {
+    "cache": "scfsbm",
+    "method": "fields-and-version",
+    "name": "ScoreFightsSpecificBonus",
+    "version_match": true
+  },
+  "244": {
+    "cache": "mypspm",
+    "method": "unique-fields",
+    "name": "MyPageStandingPattern",
+    "version_match": true
+  },
+  "245": {
+    "cache": "regm",
+    "method": "unique-fields",
+    "name": "RebornGift",
+    "version_match": true
+  },
+  "246": {
+    "cache": "reblm",
+    "method": "unique-fields",
+    "name": "RebornBondsLevel",
+    "version_match": true
+  },
+  "247": {
+    "cache": "rerm",
+    "method": "unique-fields",
+    "name": "RebornReaction",
+    "version_match": true
+  },
+  "248": {
+    "cache": "rebsm",
+    "method": "unique-fields",
+    "name": "RebornBasicSettings",
+    "version_match": true
+  },
+  "249": {
+    "cache": "lafqm",
+    "method": "unique-fields",
+    "name": "LandFrenzyQuest",
+    "version_match": true
+  },
+  "25": {
+    "cache": "raqbsm",
+    "method": "unique-fields",
+    "name": "RaidQuestBattleSettings",
+    "version_match": true
+  },
+  "250": {
+    "cache": "lafdrm",
+    "method": "unique-fields",
+    "name": "LandFrenzyDefeatReward",
+    "version_match": true
+  },
+  "251": {
+    "cache": "forel",
+    "method": "unique-fields",
+    "name": "ForgingRecipeLottery",
+    "version_match": true
+  },
+  "252": {
+    "cache": "sobfm",
+    "method": "unique-fields",
+    "name": "SoundBgmFormat",
+    "version_match": true
+  },
+  "253": {
+    "cache": "sosfm",
+    "method": "unique-fields",
+    "name": "SoundSeFormat",
+    "version_match": true
+  },
+  "254": {
+    "cache": "sovfm",
+    "method": "unique-fields",
+    "name": "SoundVoiceFormat",
+    "version_match": true
+  },
+  "255": {
+    "cache": "sobsm",
+    "method": "unique-fields",
+    "name": "SoundBasicSettings",
+    "version_match": true
+  },
+  "257": {
+    "cache": "smsem",
+    "method": "unique-fields",
+    "name": "SpecialMissionSet",
+    "version_match": true
+  },
+  "258": {
+    "cache": "smshm",
+    "method": "unique-fields",
+    "name": "SpecialMissionShop",
+    "version_match": true
+  },
+  "259": {
+    "cache": "baclm",
+    "method": "unique-fields",
+    "name": "BattleChaincomboLevel",
+    "version_match": true
+  },
+  "26": {
+    "cache": "raqrm",
+    "method": "unique-fields",
+    "name": "RaidQuestReward",
+    "version_match": true
+  },
+  "260": {
+    "cache": "foskf",
+    "method": "unique-fields",
+    "name": "ForgingSkillFilter",
+    "version_match": true
+  },
+  "261": {
+    "cache": "shtm",
+    "method": "unique-fields",
+    "name": "ShopTab",
+    "version_match": true
+  },
+  "262": {
+    "cache": "popgudm",
+    "method": "unique-fields",
+    "name": "PopularityGuestDesign",
+    "version_match": true
+  },
+  "263": {
+    "cache": "forempm",
+    "method": "unique-fields",
+    "name": "ForgingRecipeMakePower",
+    "version_match": true
+  },
+  "265": {
+    "cache": "foremcm",
+    "method": "unique-fields",
+    "name": "ForgingRecipeMakeCombination",
+    "version_match": true
+  },
+  "266": {
+    "cache": "focam",
+    "method": "unique-fields",
+    "name": "ForgingCampaign",
+    "version_match": true
+  },
+  "267": {
+    "cache": "eqmm",
+    "method": "unique-fields",
+    "name": "EquipmentMaterial",
+    "version_match": true
+  },
+  "268": {
+    "cache": "scfbm",
+    "method": "unique-fields",
+    "name": "ScoreFightsBattle",
+    "version_match": true
+  },
+  "269": {
+    "cache": "itrm",
+    "method": "unique-fields",
+    "name": "ItemReset",
+    "version_match": true
+  },
+  "27": {
+    "cache": "pogm",
+    "method": "unique-fields",
+    "name": "PotentialGroup",
+    "version_match": true
+  },
+  "270": {
+    "cache": "mdm",
+    "method": "unique-fields",
+    "name": "Mind",
+    "version_match": true
+  },
+  "271": {
+    "cache": "mdaem",
+    "method": "unique-fields",
+    "name": "MindAvatarEffect",
+    "version_match": true
+  },
+  "272": {
+    "cache": "mdsm",
+    "method": "unique-fields",
+    "name": "MindSkill",
+    "version_match": true
+  },
+  "273": {
+    "cache": "mdspm",
+    "method": "fields-and-version",
+    "name": "MindSkillPower",
+    "version_match": true
+  },
+  "274": {
+    "cache": "mdrpm",
+    "method": "unique-fields",
+    "name": "MindRequiredPrice",
+    "version_match": true
+  },
+  "275": {
+    "cache": "mdopm",
+    "method": "fields-and-version",
+    "name": "MindOptionalPrice",
+    "version_match": true
+  },
+  "276": {
+    "cache": "ammu",
+    "method": "unique-fields",
+    "name": "StreamingMovie",
+    "version_match": true
+  },
+  "277": {
+    "cache": "gaufm",
+    "method": "unique-fields",
+    "name": "GachaUnitFirst",
+    "version_match": true
+  },
+  "278": {
+    "cache": "ppscccc",
+    "method": "unique-fields",
+    "name": "PassportSkipSpecialQuest",
+    "version_match": true
+  },
+  "279": {
+    "cache": "gccsm",
+    "method": "unique-fields",
+    "name": "GoldCatCharacterSettings",
+    "version_match": true
+  },
+  "28": {
+    "cache": "ponm",
+    "method": "unique-fields",
+    "name": "PotentialNode",
+    "version_match": true
+  },
+  "280": {
+    "cache": "gcgmmm",
+    "method": "unique-fields",
+    "name": "GoldCatGameMoneyMountain",
+    "version_match": true
+  },
+  "281": {
+    "cache": "gceem",
+    "method": "unique-fields",
+    "name": "GoldCatExcavationEffect",
+    "version_match": true
+  },
+  "282": {
+    "cache": "gcsm",
+    "method": "unique-fields",
+    "name": "GoldCatStratum",
+    "version_match": true
+  },
+  "283": {
+    "cache": "gcdrm",
+    "method": "unique-fields",
+    "name": "GoldCatDistanceReward",
+    "version_match": true
+  },
+  "284": {
+    "cache": "gcbsm",
+    "method": "unique-fields",
+    "name": "GoldCatBasicSettings",
+    "version_match": true
+  },
+  "285": {
+    "cache": "npanm",
+    "method": "unique-fields",
+    "name": "NpcAnimation",
+    "version_match": true
+  },
+  "286": {
+    "cache": "gupqm",
+    "method": "unique-fields",
+    "name": "GuildPracticeQuest",
+    "version_match": true
+  },
+  "287": {
+    "cache": "guprm",
+    "method": "unique-fields",
+    "name": "GuildPracticeReward",
+    "version_match": true
+  },
+  "288": {
+    "cache": "apmrm",
+    "method": "unique-fields",
+    "name": "ApMileageReward",
+    "version_match": true
+  },
+  "289": {
+    "cache": "apmtsm",
+    "method": "unique-fields",
+    "name": "ApMileageTextSettings",
+    "version_match": true
+  },
+  "29": {
+    "cache": "polm",
+    "method": "unique-fields",
+    "name": "PotentialLink",
+    "version_match": true
+  },
+  "291": {
+    "cache": "apfgm",
+    "method": "unique-fields",
+    "name": "ApFlowerGrowth",
+    "version_match": true
+  },
+  "292": {
+    "cache": "apfsm",
+    "method": "unique-fields",
+    "name": "ApFlowerStatus",
+    "version_match": true
+  },
+  "293": {
+    "cache": "popgubm",
+    "method": "unique-fields",
+    "name": "PopularityGuestBoss",
+    "version_match": true
+  },
+  "294": {
+    "cache": "fomem",
+    "method": "unique-fields",
+    "name": "ForceMarchEvent",
+    "version_match": true
+  },
+  "295": {
+    "cache": "fomqm",
+    "method": "unique-fields",
+    "name": "ForceMarchQuest",
+    "version_match": true
+  },
+  "296": {
+    "cache": "fomam",
+    "method": "unique-fields",
+    "name": "ForceMarchAction",
+    "version_match": true
+  },
+  "297": {
+    "cache": "fomsm",
+    "method": "unique-fields",
+    "name": "ForceMarchSupport",
+    "version_match": true
+  },
+  "298": {
+    "cache": "fomspm",
+    "method": "unique-fields",
+    "name": "ForceMarchSupportPower",
+    "version_match": true
+  },
+  "299": {
+    "cache": "fomucm",
+    "method": "unique-fields",
+    "name": "ForceMarchUnitCost",
+    "version_match": true
+  },
+  "3": {
+    "cache": "unspsm",
+    "method": "unique-fields",
+    "name": "UnitSpecialSkill",
+    "version_match": true
+  },
+  "30": {
+    "cache": "popm",
+    "method": "unique-fields",
+    "name": "PotentialPower",
+    "version_match": true
+  },
+  "300": {
+    "cache": "mysdm",
+    "method": "unique-fields",
+    "name": "MyPageScenario",
+    "version_match": true
+  },
+  "301": {
+    "cache": "bem",
+    "method": "unique-fields",
+    "name": "Beast",
+    "version_match": true
+  },
+  "302": {
+    "cache": "beasm",
+    "method": "fields-and-version",
+    "name": "BeastActiveSkill",
+    "version_match": true
+  },
+  "303": {
+    "cache": "beaspm",
+    "method": "fields-and-version",
+    "name": "BeastActiveSkillPower",
+    "version_match": true
+  },
+  "304": {
+    "cache": "bepsm",
+    "method": "fields-and-version",
+    "name": "BeastPassiveSkill",
+    "version_match": true
+  },
+  "306": {
+    "cache": "beqm",
+    "method": "unique-fields",
+    "name": "BeastQuest",
+    "version_match": true
+  },
+  "307": {
+    "cache": "begm",
+    "method": "unique-fields",
+    "name": "BeastGrowth",
+    "version_match": true
+  },
+  "310": {
+    "cache": "beshsm",
+    "method": "unique-fields",
+    "name": "BeastShopSettings",
+    "version_match": true
+  },
+  "312": {
+    "cache": "gadsm",
+    "method": "unique-fields",
+    "name": "GachaDecorationSettings",
+    "version_match": true
+  },
+  "313": {
+    "cache": "udrm",
+    "method": "unique-fields",
+    "name": "UnitDuplicationReward",
+    "version_match": true
+  },
+  "314": {
+    "cache": "galm",
+    "method": "unique-fields",
+    "name": "Gallery",
+    "version_match": true
+  },
+  "315": {
+    "cache": "mpgrm",
+    "method": "unique-fields",
+    "name": "MyPageGalleryReaction",
+    "version_match": true
+  },
+  "316": {
+    "cache": "gbm",
+    "method": "unique-fields",
+    "name": "GalleryBonus",
+    "version_match": true
+  },
+  "317": {
+    "cache": "gdrm",
+    "method": "unique-fields",
+    "name": "GalleryDuplicationReward",
+    "version_match": true
+  },
+  "318": {
+    "cache": "ggem",
+    "method": "unique-fields",
+    "name": "GachaGalleryEmission",
+    "version_match": true
+  },
+  "319": {
+    "cache": "tqsm",
+    "method": "unique-fields",
+    "name": "TowerQuestSeason",
+    "version_match": true
+  },
+  "32": {
+    "cache": "eqm",
+    "method": "unique-fields",
+    "name": "Equipment",
+    "version_match": true
+  },
+  "320": {
+    "cache": "tnqam",
+    "method": "unique-fields",
+    "name": "TowerQuestNormalAccumulation",
+    "version_match": true
+  },
+  "321": {
+    "cache": "tnqm",
+    "method": "unique-fields",
+    "name": "TowerQuestNormal",
+    "version_match": true
+  },
+  "322": {
+    "cache": "taqm",
+    "method": "unique-fields",
+    "name": "TowerQuestAnother",
+    "version_match": true
+  },
+  "323": {
+    "cache": "tnqfm",
+    "method": "unique-fields",
+    "name": "TowerQuestNormalFloor",
+    "version_match": true
+  },
+  "324": {
+    "cache": "taqfm",
+    "method": "unique-fields",
+    "name": "TowerQuestAnotherFloor",
+    "version_match": true
+  },
+  "325": {
+    "cache": "tqbsm",
+    "method": "unique-fields",
+    "name": "TowerQuestBattleSettings",
+    "version_match": true
+  },
+  "326": {
+    "cache": "tqfrm",
+    "method": "fields-and-version",
+    "name": "TowerQuestFirstReward",
+    "version_match": true
+  },
+  "327": {
+    "cache": "tqwrm",
+    "method": "unique-fields",
+    "name": "TowerQuestWeeklyReward",
+    "version_match": true
+  },
+  "328": {
+    "cache": "tqtrm",
+    "method": "unique-fields",
+    "name": "TowerQuestTimeReward",
+    "version_match": true
+  },
+  "329": {
+    "cache": "tqarm",
+    "method": "unique-fields",
+    "name": "TowerQuestAccumulationReward",
+    "version_match": true
+  },
+  "33": {
+    "cache": "eqrm",
+    "method": "unique-fields",
+    "name": "EquipmentRarity",
+    "version_match": true
+  },
+  "330": {
+    "cache": "omlm",
+    "method": "unique-fields",
+    "name": "OnmyoManaKindLevel",
+    "version_match": true
+  },
+  "331": {
+    "cache": "omklpm",
+    "method": "unique-fields",
+    "name": "OnmyoManaKindLevelPrice",
+    "version_match": true
+  },
+  "332": {
+    "cache": "omlrm",
+    "method": "unique-fields",
+    "name": "OnmyoManaKindLevelReward",
+    "version_match": true
+  },
+  "333": {
+    "cache": "osem",
+    "method": "unique-fields",
+    "name": "OnmyoSkillEX",
+    "version_match": true
+  },
+  "334": {
+    "cache": "osespm",
+    "method": "unique-fields",
+    "name": "OnmyoSkillEXSkillPower",
+    "version_match": true
+  },
+  "335": {
+    "cache": "osestm",
+    "method": "unique-fields",
+    "name": "OnmyoSkillEXSkillTotal",
+    "version_match": true
+  },
+  "336": {
+    "cache": "oserpm",
+    "method": "unique-fields",
+    "name": "OnmyoSkillEXRequiredPrice",
+    "version_match": true
+  },
+  "337": {
+    "cache": "oseopm",
+    "method": "fields-and-version",
+    "name": "OnmyoSkillEXOptionalPrice",
+    "version_match": true
+  },
+  "338": {
+    "cache": "bqctrsm",
+    "method": "unique-fields",
+    "name": "BeastQuestClearTimeRankSettings",
+    "version_match": true
+  },
+  "339": {
+    "cache": "bqrrm",
+    "method": "unique-fields",
+    "name": "BeastQuestRankReward",
+    "version_match": true
+  },
+  "341": {
+    "cache": "bqbsm",
+    "method": "unique-fields",
+    "name": "BeastQuestBasicSettings",
+    "version_match": true
+  },
+  "342": {
+    "cache": "gpm",
+    "method": "unique-fields",
+    "name": "GachaPoint",
+    "version_match": true
+  },
+  "343": {
+    "cache": "frfm",
+    "method": "unique-fields",
+    "name": "ForgingRecipeFixed",
+    "version_match": true
+  },
+  "344": {
+    "cache": "ffsm",
+    "method": "unique-fields",
+    "name": "ForgingFixedSkill",
+    "version_match": true
+  },
+  "345": {
+    "cache": "gbmkbm",
+    "method": "unique-fields",
+    "name": "GuildBattleManaKindBonus",
+    "version_match": true
+  },
+  "346": {
+    "cache": "gbrrm",
+    "method": "unique-fields",
+    "name": "GuildBattleRankingReward",
+    "version_match": true
+  },
+  "347": {
+    "cache": "pgdm",
+    "method": "unique-fields",
+    "name": "PopularityGuestDisplay",
+    "version_match": true
+  },
+  "348": {
+    "cache": "sfqfpm",
+    "method": "unique-fields",
+    "name": "ScoreFightsQuestFieldPower",
+    "version_match": true
+  },
+  "349": {
+    "cache": "sfqtdm",
+    "method": "unique-fields",
+    "name": "ScoreFightsQuestThemeDescription",
+    "version_match": true
+  },
+  "350": {
+    "cache": "essm",
+    "method": "unique-fields",
+    "name": "EquipmentShopSettings",
+    "version_match": true
+  },
+  "351": {
+    "cache": "bumrr",
+    "method": "unique-fields",
+    "name": "BattleSkillPowerLimit",
+    "version_match": true
+  },
+  "352": {
+    "cache": "blusr",
+    "method": "unique-fields",
+    "name": "BattleSkillPowerGroup",
+    "version_match": true
+  },
+  "353": {
+    "cache": "fsataa",
+    "method": "unique-fields",
+    "name": "ForgingAnalysisLevel",
+    "version_match": true
+  },
+  "354": {
+    "cache": "mpbm",
+    "method": "unique-fields",
+    "name": "MultiplePartsBoss",
+    "version_match": true
+  },
+  "355": {
+    "cache": "mpbpm",
+    "method": "unique-fields",
+    "name": "MultiplePartsBossParts",
+    "version_match": true
+  },
+  "356": {
+    "cache": "mpbbm",
+    "method": "unique-fields",
+    "name": "MultiplePartsBossBehavior",
+    "version_match": true
+  },
+  "357": {
+    "cache": "fsspm",
+    "method": "unique-fields",
+    "name": "ForgingSkillSyntheticPrice",
+    "version_match": true
+  },
+  "358": {
+    "cache": "frucl",
+    "method": "unique-fields",
+    "name": "ForgingRecipeUsingCountLottery",
+    "version_match": true
+  },
+  "36": {
+    "cache": "eqsm",
+    "method": "unique-fields",
+    "name": "EquipmentSkill",
+    "version_match": true
+  },
+  "360": {
+    "cache": "grm",
+    "method": "unique-fields",
+    "name": "GuardianResource",
+    "version_match": true
+  },
+  "361": {
+    "cache": "ivam",
+    "method": "unique-fields",
+    "name": "InvasionArea",
+    "version_match": true
+  },
+  "362": {
+    "cache": "ivawm",
+    "method": "unique-fields",
+    "name": "InvasionAreaWave",
+    "version_match": true
+  },
+  "363": {
+    "cache": "ivawrm",
+    "method": "unique-fields",
+    "name": "InvasionAreaWaveReward",
+    "version_match": true
+  },
+  "364": {
+    "cache": "ivsrwm",
+    "method": "unique-fields",
+    "name": "InvasionScoreReward",
+    "version_match": true
+  },
+  "365": {
+    "cache": "ivasm",
+    "method": "unique-fields",
+    "name": "InvasionAddScore",
+    "version_match": true
+  },
+  "367": {
+    "cache": "ivbsm",
+    "method": "unique-fields",
+    "name": "InvasionBasicSettings",
+    "version_match": true
+  },
+  "368": {
+    "cache": "ivsrkm",
+    "method": "unique-fields",
+    "name": "InvasionScoreRank",
+    "version_match": true
+  },
+  "369": {
+    "cache": "nem",
+    "method": "unique-fields",
+    "name": "NpcEvent",
+    "version_match": true
+  },
+  "37": {
+    "cache": "eqcrm",
+    "method": "unique-fields",
+    "name": "EquipmentCompositeResult",
+    "version_match": true
+  },
+  "371": {
+    "cache": "em",
+    "method": "unique-fields",
+    "name": "Emblem",
+    "version_match": true
+  },
+  "373": {
+    "cache": "ivagm",
+    "method": "unique-fields",
+    "name": "InvasionAbilityGroup",
+    "version_match": true
+  },
+  "374": {
+    "cache": "ivaspm",
+    "method": "unique-fields",
+    "name": "InvasionAbilitySkillPower",
+    "version_match": true
+  },
+  "375": {
+    "cache": "ivapm",
+    "method": "unique-fields",
+    "name": "InvasionAreaPosition",
+    "version_match": true
+  },
+  "377": {
+    "cache": "gubmm",
+    "method": "unique-fields",
+    "name": "GuildBattleMode",
+    "version_match": true
+  },
+  "378": {
+    "cache": "srm",
+    "method": "unique-fields",
+    "name": "SoloRaid",
+    "version_match": true
+  },
+  "379": {
+    "cache": "srqm",
+    "method": "unique-fields",
+    "name": "SoloRaidQuest",
+    "version_match": true
+  },
+  "38": {
+    "cache": "uslm",
+    "method": "unique-fields",
+    "name": "UserLevel",
+    "version_match": true
+  },
+  "380": {
+    "cache": "srcrwm",
+    "method": "fields-and-version",
+    "name": "SoloRaidClearReward",
+    "version_match": true
+  },
+  "381": {
+    "cache": "srbrwm",
+    "method": "unique-fields",
+    "name": "SoloRaidBonusReward",
+    "version_match": true
+  },
+  "382": {
+    "cache": "srqocm",
+    "method": "unique-fields",
+    "name": "SoloRaidQuestOpenCondition",
+    "version_match": true
+  },
+  "383": {
+    "cache": "srbsm",
+    "method": "unique-fields",
+    "name": "SoloRaidBasicSettings",
+    "version_match": true
+  },
+  "384": {
+    "cache": "srrosm",
+    "method": "unique-fields",
+    "name": "SoloRaidRewardObtainingSettings",
+    "version_match": true
+  },
+  "385": {
+    "cache": "mgrm",
+    "method": "unique-fields",
+    "name": "MindGrowReward",
+    "version_match": true
+  },
+  "386": {
+    "cache": "ruem",
+    "method": "unique-fields",
+    "name": "RushEvent",
+    "version_match": true
+  },
+  "387": {
+    "cache": "rueuim",
+    "method": "unique-fields",
+    "name": "RushEventUi",
+    "version_match": true
+  },
+  "388": {
+    "cache": "ruequm",
+    "method": "unique-fields",
+    "name": "RushEventQuest",
+    "version_match": true
+  },
+  "389": {
+    "cache": "ruesrm",
+    "method": "unique-fields",
+    "name": "RushEventScoreReward",
+    "version_match": true
+  },
+  "39": {
+    "cache": "shgm",
+    "method": "unique-fields",
+    "name": "ShopGoods",
+    "version_match": true
+  },
+  "390": {
+    "cache": "rueram",
+    "method": "unique-fields",
+    "name": "RushEventRanking",
+    "version_match": true
+  },
+  "391": {
+    "cache": "rueorm",
+    "method": "unique-fields",
+    "name": "RushEventOrderReward",
+    "version_match": true
+  },
+  "392": {
+    "cache": "ruehem",
+    "method": "unique-fields",
+    "name": "RushEventHero",
+    "version_match": true
+  },
+  "393": {
+    "cache": "fomaspm",
+    "method": "unique-fields",
+    "name": "ForceMarchActionSkillPower",
+    "version_match": true
+  },
+  "394": {
+    "cache": "eqfssm",
+    "method": "unique-fields",
+    "name": "EquipmentForgingSkillSet",
+    "version_match": true
+  },
+  "395": {
+    "cache": "skefgm",
+    "method": "unique-fields",
+    "name": "SkillEffectGroup",
+    "version_match": true
+  },
+  "396": {
+    "cache": "srfrwm",
+    "method": "unique-fields",
+    "name": "SoloRaidFirstReward",
+    "version_match": true
+  },
+  "397": {
+    "cache": "bbsm",
+    "method": "unique-fields",
+    "name": "BondsBloomSettings",
+    "version_match": true
+  },
+  "398": {
+    "cache": "bbrm",
+    "method": "unique-fields",
+    "name": "BondsBloomReaction",
+    "version_match": true
+  },
+  "399": {
+    "cache": "ltscm",
+    "method": "unique-fields",
+    "name": "LimitedTimeShopCondition",
+    "version_match": true
+  },
+  "4": {
+    "cache": "unausm",
+    "method": "unique-fields",
+    "name": "UnitAutoSkill",
+    "version_match": true
+  },
+  "40": {
+    "cache": "mim",
+    "method": "unique-fields",
+    "name": "Mission",
+    "version_match": true
+  },
+  "400": {
+    "cache": "unulsm",
+    "method": "unique-fields",
+    "name": "UnitUltraSkill",
+    "version_match": true
+  },
+  "401": {
+    "cache": "unulspm",
+    "method": "unique-fields",
+    "name": "UnitUltraSkillPower",
+    "version_match": true
+  },
+  "402": {
+    "cache": "alm",
+    "method": "unique-fields",
+    "name": "Alias",
+    "version_match": true
+  },
+  "403": {
+    "cache": "maqptm",
+    "method": "unique-fields",
+    "name": "MainQuestPart",
+    "version_match": true
+  },
+  "404": {
+    "cache": "maqstm",
+    "method": "unique-fields",
+    "name": "MainQuestStill",
+    "version_match": true
+  },
+  "405": {
+    "cache": "pdam",
+    "method": "unique-fields",
+    "name": "PandemoniumAxis",
+    "version_match": true
+  },
+  "406": {
+    "cache": "pdqm",
+    "method": "unique-fields",
+    "name": "PandemoniumQuest",
+    "version_match": true
+  },
+  "407": {
+    "cache": "pdssm",
+    "method": "fields-and-version",
+    "name": "PandemoniumScoreSettings",
+    "version_match": true
+  },
+  "408": {
+    "cache": "pdsbm",
+    "method": "fields-and-version",
+    "name": "PandemoniumSpecificBonus",
+    "version_match": true
+  },
+  "409": {
+    "cache": "pdtrm",
+    "method": "unique-fields",
+    "name": "PandemoniumTotalRanking",
+    "version_match": true
+  },
+  "41": {
+    "cache": "mypbm",
+    "method": "unique-fields",
+    "name": "MyPageBanner",
+    "version_match": true
+  },
+  "410": {
+    "cache": "pdtrem",
+    "method": "unique-fields",
+    "name": "PandemoniumTotalRankingEntry",
+    "version_match": true
+  },
+  "411": {
+    "cache": "pdtrrm",
+    "method": "unique-fields",
+    "name": "PandemoniumTotalRankingReward",
+    "version_match": true
+  },
+  "412": {
+    "cache": "pdrrm",
+    "method": "unique-fields",
+    "name": "PandemoniumRatingRank",
+    "version_match": true
+  },
+  "413": {
+    "cache": "pdrrem",
+    "method": "unique-fields",
+    "name": "PandemoniumRatingRankEntry",
+    "version_match": true
+  },
+  "414": {
+    "cache": "pdrrrm",
+    "method": "unique-fields",
+    "name": "PandemoniumRatingRankReward",
+    "version_match": true
+  },
+  "415": {
+    "cache": "pdrrsm",
+    "method": "unique-fields",
+    "name": "PandemoniumRatingRankSymbol",
+    "version_match": true
+  },
+  "416": {
+    "cache": "pdbsm",
+    "method": "unique-fields",
+    "name": "PandemoniumBasicSettings",
+    "version_match": true
+  },
+  "42": {
+    "cache": "gam",
+    "method": "unique-fields",
+    "name": "Gacha",
+    "version_match": true
+  },
+  "43": {
+    "cache": "gatm",
+    "method": "unique-fields",
+    "name": "GachaTable",
+    "version_match": true
+  },
+  "44": {
+    "cache": "gauem",
+    "method": "unique-fields",
+    "name": "GachaUnitEmission",
+    "version_match": true
+  },
+  "45": {
+    "cache": "gaeem",
+    "method": "unique-fields",
+    "name": "GachaEquipmentEmission",
+    "version_match": true
+  },
+  "46": {
+    "cache": "gaiem",
+    "method": "unique-fields",
+    "name": "GachaItemEmission",
+    "version_match": true
+  },
+  "47": {
+    "cache": "gaim",
+    "method": "unique-fields",
+    "name": "GachaItem",
+    "version_match": true
+  },
+  "48": {
+    "cache": "gabm",
+    "method": "unique-fields",
+    "name": "GachaBonus",
+    "version_match": true
+  },
+  "49": {
+    "cache": "lobm",
+    "method": "unique-fields",
+    "name": "LoginBonus",
+    "version_match": true
+  },
+  "5": {
+    "cache": "unpsm",
+    "method": "unique-fields",
+    "name": "UnitPassiveSkill",
+    "version_match": true
+  },
+  "50": {
+    "cache": "lobrm",
+    "method": "unique-fields",
+    "name": "LoginBonusReward",
+    "version_match": true
+  },
+  "51": {
+    "cache": "gum",
+    "method": "unique-fields",
+    "name": "Guardian",
+    "version_match": true
+  },
+  "52": {
+    "cache": "guem",
+    "method": "unique-fields",
+    "name": "GuardianExperience",
+    "version_match": true
+  },
+  "53": {
+    "cache": "gugm",
+    "method": "unique-fields",
+    "name": "GuardianGrowth",
+    "version_match": true
+  },
+  "54": {
+    "cache": "gusm",
+    "method": "unique-fields",
+    "name": "GuardianSkill",
+    "version_match": true
+  },
+  "55": {
+    "cache": "gumom",
+    "method": "unique-fields",
+    "name": "GuildMood",
+    "version_match": true
+  },
+  "58": {
+    "cache": "unlvm",
+    "method": "unique-fields",
+    "name": "UnitLibraryVoice",
+    "version_match": true
+  },
+  "59": {
+    "cache": "npm",
+    "method": "unique-fields",
+    "name": "Npc",
+    "version_match": true
+  },
+  "6": {
+    "cache": "enm",
+    "method": "unique-fields",
+    "name": "Enemy",
+    "version_match": true
+  },
+  "61": {
+    "cache": "rum",
+    "method": "unique-fields",
+    "name": "Rune",
+    "version_match": true
+  },
+  "62": {
+    "cache": "lepm",
+    "method": "unique-fields",
+    "name": "LetterPiece",
+    "version_match": true
+  },
+  "63": {
+    "cache": "itpm",
+    "method": "unique-fields",
+    "name": "ItemPack",
+    "version_match": true
+  },
+  "64": {
+    "cache": "itpcm",
+    "method": "unique-fields",
+    "name": "ItemPackContents",
+    "version_match": true
+  },
+  "65": {
+    "cache": "appm",
+    "method": "unique-fields",
+    "name": "ApPotion",
+    "version_match": true
+  },
+  "66": {
+    "cache": "bppm",
+    "method": "unique-fields",
+    "name": "BpPotion",
+    "version_match": true
+  },
+  "67": {
+    "cache": "gatim",
+    "method": "unique-fields",
+    "name": "GachaTicket",
+    "version_match": true
+  },
+  "68": {
+    "cache": "exim",
+    "method": "unique-fields",
+    "name": "ExchangeItem",
+    "version_match": true
+  },
+  "69": {
+    "cache": "pam",
+    "method": "unique-fields",
+    "name": "Passport",
+    "version_match": true
+  },
+  "70": {
+    "cache": "hem",
+    "method": "unique-fields",
+    "name": "Help",
+    "version_match": true
+  },
+  "71": {
+    "cache": "ham",
+    "method": "unique-fields",
+    "name": "Harem",
+    "version_match": true
+  },
+  "72": {
+    "cache": "haem",
+    "method": "unique-fields",
+    "name": "HaremEpisode",
+    "version_match": true
+  },
+  "74": {
+    "cache": "paim",
+    "method": "unique-fields",
+    "name": "PaymentItem",
+    "version_match": true
+  },
+  "75": {
+    "cache": "enpm",
+    "method": "unique-fields",
+    "name": "EnemyPop",
+    "version_match": true
+  },
+  "76": {
+    "cache": "enpgm",
+    "method": "unique-fields",
+    "name": "EnemyPopGroup",
+    "version_match": true
+  },
+  "78": {
+    "cache": "mypsrm",
+    "method": "unique-fields",
+    "name": "MyPageStandingReaction",
+    "version_match": true
+  },
+  "79": {
+    "cache": "wabm",
+    "method": "unique-fields",
+    "name": "WaveBackground",
+    "version_match": true
+  },
+  "8": {
+    "cache": "enausm",
+    "method": "unique-fields",
+    "name": "EnemyAutoSkill",
+    "version_match": true
+  },
+  "80": {
+    "cache": "enavm",
+    "method": "unique-fields",
+    "name": "EnemyAvatar",
+    "version_match": true
+  },
+  "82": {
+    "cache": "eqsam",
+    "method": "unique-fields",
+    "name": "EquipmentSale",
+    "version_match": true
+  },
+  "83": {
+    "cache": "chstm",
+    "method": "unique-fields",
+    "name": "ChatStamp",
+    "version_match": true
+  },
+  "84": {
+    "cache": "heunavm",
+    "method": "unique-fields",
+    "name": "HeroUnitAvatar",
+    "version_match": true
+  },
+  "85": {
+    "cache": "unavm",
+    "method": "unique-fields",
+    "name": "UnitAvatar",
+    "version_match": true
+  },
+  "86": {
+    "cache": "babsm",
+    "method": "unique-fields",
+    "name": "BattleBasicSettings",
+    "version_match": true
+  },
+  "87": {
+    "cache": "mypbgm",
+    "method": "unique-fields",
+    "name": "MyPageBackground",
+    "version_match": true
+  },
+  "88": {
+    "cache": "insum",
+    "method": "unique-fields",
+    "name": "InitialSupplies",
+    "version_match": true
+  },
+  "89": {
+    "cache": "exlim",
+    "method": "unique-fields",
+    "name": "ExternalLink",
+    "version_match": true
+  },
+  "9": {
+    "cache": "enpsm",
+    "method": "unique-fields",
+    "name": "EnemyPassiveSkill",
+    "version_match": true
+  },
+  "90": {
+    "cache": "habrrem",
+    "method": "unique-fields",
+    "name": "HaremBrowseReward",
+    "version_match": true
+  },
+  "92": {
+    "cache": "skpom",
+    "method": "unique-fields",
+    "name": "SkillPower",
+    "version_match": true
+  },
+  "93": {
+    "cache": "skpocom",
+    "method": "unique-fields",
+    "name": "SkillPowerCode",
+    "version_match": true
+  },
+  "94": {
+    "cache": "unspspm",
+    "method": "unique-fields",
+    "name": "UnitSpecialSkillPower",
+    "version_match": true
+  },
+  "95": {
+    "cache": "unauspm",
+    "method": "unique-fields",
+    "name": "UnitAutoSkillPower",
+    "version_match": true
+  },
+  "96": {
+    "cache": "unpaspm",
+    "method": "unique-fields",
+    "name": "UnitPassiveSkillPower",
+    "version_match": true
+  },
+  "97": {
+    "cache": "enauspm",
+    "method": "unique-fields",
+    "name": "EnemyAutoSkillPower",
+    "version_match": true
+  },
+  "98": {
+    "cache": "eqspm",
+    "method": "unique-fields",
+    "name": "EquipmentSkillPower",
+    "version_match": true
+  },
+  "99": {
+    "cache": "guspm",
+    "method": "unique-fields",
+    "name": "GuardianSkillPower",
+    "version_match": true
+  }
+}
