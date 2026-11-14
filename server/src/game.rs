@@ -51,7 +51,23 @@ fn migrate_database(db: &mut Connection) -> Result<(), String> {
         );",
     )
     .map_err(|e| e.to_string())?;
+    crate::equipment::initialize_schema(&tx)?;
     tx.commit().map_err(|e| e.to_string())
+}
+
+
+fn ensure_roster(db: &mut Connection, player_id: i64) -> Result<(), String> {
+    let features: i64 = db
+        .query_row(
+            "SELECT count(*) FROM player_features WHERE player_id=?1 AND feature IN ('max_roster_units','max_roster_potential','max_roster_bonds_bloom')",
+            [player_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if features != 3 {
+        crate::roster::provision(db, player_id)?;
+    }
+    Ok(())
 }
 
 impl Game {
@@ -293,6 +309,18 @@ impl Game {
                 crate::scenario::record_read(&mut db, player, adventure_id, skipped, play_number)?;
                 Value::Map(Vec::new())
             }
+            "/api/UnitListFetch" | "/api/PotentialOpenListFetch" | "/api/BondsBloomProgressFetch" => {
+                let player: i64 = db
+                    .query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                ensure_roster(&mut db, player)?;
+                let roster = crate::roster::build(&db, &self.contracts, path, player)?;
+                crate::home::preserve_existing_units(&db, path, player, roster)?
+            }
+            "/api/EquipmentListFetch" => {
+                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
+                crate::equipment::build(&db, &self.contracts, player)?
+            }
             "/api/ScenarioReadRecordFetch" => {
                 let player: i64 = db
                     .query_row(
@@ -455,7 +483,7 @@ impl Game {
                 content_type: "application/octet-stream",
             });
         }
-        let db = self.database.lock().map_err(|_| "database lock failed")?;
+        let mut db = self.database.lock().map_err(|_| "database lock failed")?;
         let response = match path {
             "/api/OwnerStartup" => {
                 let signature = Uuid::new_v4().simple().to_string();
@@ -550,7 +578,11 @@ impl Game {
                     rmpv::decode::read_value(&mut Cursor::new(bytes)).map_err(|e| e.to_string())?;
                 Value::Map(vec![(Value::from("records"), records)])
             }
-            "/api/PotentialOpenListFetch" => crate::home::build(&db, &self.contracts, path)?,
+            "/api/UnitListFetch" | "/api/PotentialOpenListFetch" | "/api/BondsBloomProgressFetch" => {
+                ensure_roster(&mut db, 1)?;
+                let roster = crate::roster::build(&db, &self.contracts, path, 1)?;
+                crate::home::preserve_existing_units(&db, path, 1, roster)?
+            }
             _ => return Err("unsupported endpoint".into()),
         };
         let mut encoded = Vec::new();

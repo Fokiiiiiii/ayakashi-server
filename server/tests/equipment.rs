@@ -1,18 +1,19 @@
-#[path = "../src/equipment.rs"]
-mod equipment;
+use ayakashi_re::equipment;
 use rmpv::{encode::write_value, Value};
 use rusqlite::{params, Connection};
 
 fn setup() -> (Connection, serde_json::Value) {
-    let db = Connection::open_in_memory().unwrap();
+    let mut db = Connection::open_in_memory().unwrap();
     db.execute_batch(
         "CREATE TABLE players(id INTEGER PRIMARY KEY);
          CREATE TABLE master_cache(name TEXT PRIMARY KEY, records_messagepack BLOB NOT NULL);
          INSERT INTO players VALUES (1),(2);",
     )
     .unwrap();
-    equipment::initialize_schema(&db).unwrap();
-    equipment::initialize_schema(&db).unwrap();
+    let tx = db.transaction().unwrap();
+    equipment::initialize_schema(&tx).unwrap();
+    equipment::initialize_schema(&tx).unwrap();
+    tx.commit().unwrap();
     let master = Value::Array(vec![
         Value::Array(vec![
             Value::from("equipmentKind"),
@@ -218,4 +219,34 @@ fn missing_or_unsupported_equipment_master_rows_fail_closed() {
     )
     .unwrap();
     assert!(equipment::build(&db, &contracts, 1).is_err());
+}
+
+#[test]
+fn initialized_schema_builds_empty_contract_response() {
+    let (db, contracts) = setup();
+    let response = equipment::build(&db, &contracts, 1).unwrap();
+
+    assert_eq!(
+        response
+            .as_map()
+            .unwrap()
+            .iter()
+            .map(|(key, _)| key.as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            "header",
+            "weaponDatas",
+            "armorDatas",
+            "enchantHeader",
+            "enchantDatas",
+        ]
+    );
+    assert_eq!(field(&response, "header").as_array().unwrap().len(), 10);
+    assert_eq!(
+        field(&response, "enchantHeader").as_array().unwrap().len(),
+        10
+    );
+    for key in ["weaponDatas", "armorDatas", "enchantDatas"] {
+        assert!(field(&response, key).as_array().unwrap().is_empty());
+    }
 }

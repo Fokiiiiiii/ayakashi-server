@@ -455,3 +455,100 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
     }
     Ok(response)
 }
+
+
+/// Builds a roster response for one player and keeps pre-existing unit instances not represented in the master snapshot.
+pub fn preserve_existing_units(
+    db: &Connection,
+    path: &str,
+    player_id: i64,
+    mut response: Value,
+) -> Result<Value, String> {
+    if path != "/api/UnitListFetch" {
+        return Ok(response);
+    }
+    let header: Vec<String> = response
+        .as_map()
+        .and_then(|entries| entries.iter().find(|(key, _)| key.as_str() == Some("header")))
+        .and_then(|(_, value)| value.as_array())
+        .ok_or("missing roster response header")?
+        .iter()
+        .map(|field| field.as_str().map(str::to_owned).ok_or("invalid roster response field".to_owned()))
+        .collect::<Result<_, _>>()?;
+    let column = |name: &str| {
+        header
+            .iter()
+            .position(|field| field == name)
+            .ok_or_else(|| format!("missing roster response field: {name}"))
+    };
+    let unique_index = column("unitUniqueId")?;
+    let owner_index = column("ownerUniqueId")?;
+    let unit_index = column("unitId")?;
+    let level_index = column("unitLevelId")?;
+    let Value::Map(entries) = &mut response else {
+        return Err("invalid roster response".into());
+    };
+    let rows = match entries
+        .iter_mut()
+        .find(|(key, _)| key.as_str() == Some("datas"))
+    {
+        Some((_, Value::Array(rows))) => rows,
+        _ => return Err("missing roster response rows".into()),
+    };
+    let mut seen: std::collections::HashSet<String> = rows
+        .iter()
+        .filter_map(|row| row.as_array()?.get(unique_index)?.as_str().map(str::to_owned))
+        .collect();
+    let mut query = db
+        .prepare("SELECT id,unit_id,level FROM units WHERE player_id=?1 ORDER BY id")
+        .map_err(|e| e.to_string())?;
+    let units = query
+        .query_map([player_id], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))
+        })
+        .map_err(|e| e.to_string())?;
+    for unit in units {
+        let (id, unit_id, level) = unit.map_err(|e| e.to_string())?;
+        let unique_id = id.to_string();
+        if !seen.insert(unique_id.clone()) {
+            continue;
+        }
+        let unit_id_text = unit_id.to_string();
+        let template = rows
+            .iter()
+            .find(|row| {
+                row.as_array()
+                    .and_then(|values| values.get(unit_index))
+                    .and_then(Value::as_str)
+                    == Some(unit_id_text.as_str())
+            })
+            .and_then(Value::as_array)
+            .cloned();
+        let mut tuple = match template {
+            Some(tuple) => tuple,
+            None => header
+                .iter()
+                .map(|field| match field.as_str() {
+                    "unitUniqueId" => Ok(Value::from(unique_id.clone())),
+                    "ownerUniqueId" => Ok(Value::from(player_id.to_string())),
+                    "unitId" => Ok(Value::from(unit_id.to_string())),
+                    "unitLevelId" => Ok(Value::from(level.to_string())),
+                    "acquiredTime" => Ok(Value::from(0)),
+                    "obtainedCount" => Ok(Value::from("1")),
+                    "bondsLevel" => Ok(Value::from("1")),
+                    "experience" | "limitBreakCount" | "spiritGrade" | "bondsExperience"
+                    | "rebornUnitId" | "mindGrade" | "iconUpdated" => Ok(Value::from("0")),
+                    _ => Err(format!("unsupported roster response field: {field}")),
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        };
+        if tuple.len() != header.len() {
+            return Err("invalid roster unit row".into());
+        }
+        tuple[unique_index] = Value::from(unique_id);
+        tuple[owner_index] = Value::from(player_id.to_string());
+        tuple[level_index] = Value::from(level.to_string());
+        rows.push(Value::Array(tuple));
+    }
+    Ok(response)
+}
