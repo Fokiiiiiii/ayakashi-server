@@ -1,4 +1,4 @@
-use ayakashi_re::battle::{finish, start, Outcome};
+use ayakashi_re::battle::{finish, read_adventure, start, Outcome};
 use rmpv::{encode::write_value, Value};
 use rusqlite::Connection;
 
@@ -10,6 +10,25 @@ fn master(rows: Vec<Vec<Value>>) -> Vec<u8> {
     )
     .unwrap();
     data
+}
+
+#[test]
+fn adventure_read_updates_only_adventure_progress() {
+    let mut db=Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE players(id INTEGER PRIMARY KEY);
+        CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB);
+        CREATE TABLE quest_progress(player_id INTEGER,episode_id INTEGER,status INTEGER,PRIMARY KEY(player_id,episode_id));
+        INSERT INTO players VALUES (1);").unwrap();
+    let episodes=master(vec![
+        vec![Value::from("mainQuestEpisodeId"),Value::from("mainQuestPartKind")],
+        vec![Value::from("101"),Value::from("2")],
+        vec![Value::from("102"),Value::from("1")],
+    ]);
+    db.execute("INSERT INTO master_cache VALUES('maqem',?1)",[episodes]).unwrap();
+    assert!(read_adventure(&mut db,1,102).is_err());
+    read_adventure(&mut db,1,101).unwrap();
+    read_adventure(&mut db,1,101).unwrap();
+    assert_eq!(db.query_row("SELECT status FROM quest_progress WHERE episode_id=101",[],|r|r.get::<_,i64>(0)).unwrap(),63);
 }
 
 #[test]

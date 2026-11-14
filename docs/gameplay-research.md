@@ -9,4 +9,4 @@
 
 マスターの主な対応は `MasterDataType.Unit=1 → unm`、`MainQuestEpisode=21 → maqem`、`MainQuest=22 → maqm`、`Wave=11 → wam`。8.3.0 の `MasterDataType` 宣言・各型のフィールド順とマスターのヘッダー、バージョンを照合し、`server/contracts/master-map.json` に保存した。377 種を対応付け、376 種でバージョンも一致。更新後のマスターが個別取得できた種類はそちらを優先する。
 
-`battle` モジュールは開始時の AP、アクティブ戦闘、失敗時返却、成功時の進行を SQLite 取引として扱う。ドロップの決定、戦闘内容の判定とゲーム API への結合は未実装で、実クライアントの戦闘も未検証。
+`battle` モジュールは開始時の AP、アクティブ戦闘、失敗時返却、成功時の進行を SQLite 取引として扱う。MainQuestStart、BattleSessionFetch、MainQuestFail に試験的に接続し、SQLite での AP 消費・失敗時返却・重複終了拒否を合成データで検証した。報酬が失われないよう MainQuestSucceed は報酬生成の実装まで拒否する。BattleSessionFetch の一部フィールドと Common ルールは暫定であり、実クライアントの戦闘は未検証。

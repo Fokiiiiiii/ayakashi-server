@@ -1,7 +1,13 @@
 //! Protocol and local services recovered from the Android client.
 
 pub mod battle;
+pub mod cdn;
+pub mod equipment;
+pub mod roster;
+pub mod scenario;
+pub mod vm;
 pub mod game;
+pub mod gacha;
 mod home;
 pub mod sdk;
 

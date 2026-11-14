@@ -15,11 +15,51 @@ pub struct GameResponse {
     pub content_type: &'static str,
 }
 
+fn migrate_database(db: &mut Connection) -> Result<(), String> {
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let columns: std::collections::HashSet<String> = {
+        let mut statement = tx
+            .prepare("PRAGMA table_info(players)")
+            .map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([], |row| row.get(1))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<rusqlite::Result<_>>()
+            .map_err(|e| e.to_string())?
+    };
+    if !columns.contains("free_stones") {
+        tx.execute_batch(
+            "ALTER TABLE players ADD COLUMN free_stones INTEGER NOT NULL DEFAULT 999999999;",
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if !columns.contains("game_money") {
+        tx.execute_batch(
+            "ALTER TABLE players ADD COLUMN game_money INTEGER NOT NULL DEFAULT 999999999;",
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS scenario_read_records (
+            record_unique_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_unique_id INTEGER NOT NULL REFERENCES players(id),
+            adventure_id INTEGER NOT NULL CHECK(adventure_id BETWEEN 1 AND 2147483647),
+            play_count INTEGER NOT NULL CHECK(play_count >= 1),
+            skip_count INTEGER NOT NULL DEFAULT 0 CHECK(skip_count >= 0),
+            last_read_time INTEGER NOT NULL,
+            UNIQUE(owner_unique_id, adventure_id)
+        );",
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
 impl Game {
-    pub fn new(database: Connection, token: Vec<u8>) -> Result<Self, String> {
+    pub fn new(mut database: Connection, token: Vec<u8>) -> Result<Self, String> {
         if token.len() != 48 {
             return Err("invalid common token".into());
         }
+        migrate_database(&mut database)?;
         Ok(Self {
             database: Mutex::new(database),
             token,
@@ -120,6 +160,33 @@ impl Game {
                 tx.commit().map_err(|e| e.to_string())?;
                 Value::Map(vec![(Value::from("data"), Value::Array(Vec::new()))])
             }
+            "/api/MissionSceneChangeUpdate" => {
+                let new_csv = request["newSceneIdCsv"]
+                    .as_str()
+                    .ok_or("missing newSceneIdCsv")?;
+                if new_csv.len() > 8192 {
+                    return Err("scene list too large".into());
+                }
+                let saved: Option<Vec<u8>> = db.query_row("SELECT value FROM player_features WHERE player_id=1 AND feature='scene_changes'",[],|r|r.get(0))
+                    .optional().map_err(|e|e.to_string())?;
+                let old = std::str::from_utf8(saved.as_deref().unwrap_or_default())
+                    .map_err(|_| "invalid saved scene list")?;
+                let mut ids = std::collections::BTreeSet::new();
+                for item in old
+                    .split(',')
+                    .chain(new_csv.split(','))
+                    .filter(|x| !x.is_empty())
+                {
+                    ids.insert(item.parse::<i64>().map_err(|_| "invalid scene id")?);
+                }
+                let merged = ids
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (1,'scene_changes',?1) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", [merged.as_bytes()]).map_err(|e|e.to_string())?;
+                Value::Map(Vec::new())
+            }
             "/api/InformationVisualSkipTargetsUpdate" => {
                 let csv = request["todayVisualIdCsv"]
                     .as_str()
@@ -210,6 +277,141 @@ impl Game {
                     .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
             }
+            "/api/ScenarioRead" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let adventure_id = request["adventureId"]
+                    .as_i64()
+                    .ok_or("invalid adventureId")?;
+                let skipped = request["skipped"].as_bool().ok_or("invalid skipped")?;
+                let play_number = request["playNumber"].as_i64().ok_or("invalid playNumber")?;
+                crate::scenario::record_read(&mut db, player, adventure_id, skipped, play_number)?;
+                Value::Map(Vec::new())
+            }
+            "/api/ScenarioReadRecordFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                crate::scenario::fetch_records(&db, &self.contracts, player)?
+            }
+            "/api/MainQuestRead" | "/api/PlayedMainQuestUpdate" => {
+                let episode=request["mainQuestEpisodeId"].as_i64().filter(|v|*v>0).ok_or("invalid mainQuestEpisodeId")?;
+                if path == "/api/MainQuestRead" {
+                    crate::battle::read_adventure(&mut db,1,episode)?;
+                } else {
+                    db.execute("UPDATE players SET last_played_episode=?1 WHERE id=1",[episode]).map_err(|e|e.to_string())?;
+                }
+                Value::Map(Vec::new())
+            }
+            "/api/MainQuestStart" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let get_id = |key: &str| {
+                    request[key]
+                        .as_i64()
+                        .filter(|v| *v > 0 && *v <= i32::MAX as i64)
+                        .ok_or_else(|| format!("invalid {key}"))
+                };
+                let episode = get_id("mainQuestEpisodeId")?;
+                let difficulty = get_id("mainQuestDifficulty")?;
+                let party = get_id("partyUniqueId")?;
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|e| e.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|e| e.to_string())?;
+                crate::battle::start(&mut db, player, episode, difficulty, party, now)?;
+                // shortcut: provisional response until the original start response is verified.
+                Value::Map(Vec::new())
+            }
+            "/api/BattleSessionFetch" => {
+                if !request["extraFetching"].is_nil()
+                    && request["extraFetching"].as_bool().is_none()
+                {
+                    return Err("invalid extraFetching".into());
+                }
+                if request["extraFetching"].as_bool() == Some(true) {
+                    return Err("extra drops not implemented".into());
+                }
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let active: Option<(i64, String, i64, i64, i64, i64, i64)> = db.query_row(
+                    "SELECT id,token,episode_id,difficulty,party_id,wave_id,started_at FROM battle_sessions WHERE player_id=?1 AND status='active'",
+                    [player], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))
+                ).optional().map_err(|e| e.to_string())?;
+                if let Some((id, token, episode, difficulty, party, wave, started_at)) = active {
+                    // shortcut: provisional session fields and common rule until client behavior is verified.
+                    Value::Map(vec![
+                        (Value::from("started"), Value::from(true)),
+                        (
+                            Value::from("data"),
+                            Value::Map(vec![
+                                (Value::from("battleSessionUniqueId"), Value::from(id)),
+                                (Value::from("ownerUniqueId"), Value::from(player)),
+                                (Value::from("battleSessionToken"), Value::from(token)),
+                                (Value::from("waveId"), Value::from(wave)),
+                                (Value::from("battleRuleId"), Value::from(1)),
+                                (Value::from("partyUniqueId"), Value::from(party)),
+                                (Value::from("partyEntryJson"), Value::from("")),
+                                (Value::from("mainQuestEpisodeId"), Value::from(episode)),
+                                (Value::from("mainQuestDifficulty"), Value::from(difficulty)),
+                                (Value::from("sessionStartTime"), Value::from(started_at)),
+                            ]),
+                        ),
+                    ])
+                } else {
+                    Value::Map(vec![(Value::from("started"), Value::from(false))])
+                }
+            }
+            "/api/MainQuestSucceed" | "/api/MainQuestFail" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let token = request["battleSessionToken"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or("missing battleSessionToken")?;
+                if path == "/api/MainQuestSucceed" {
+                    match &request["dropBonusBinary"] {
+                        Value::Nil => (),
+                        Value::Binary(bytes) if bytes.is_empty() => (),
+                        Value::Binary(_) => return Err("drop bonuses not implemented".into()),
+                        _ => return Err("invalid dropBonusBinary".into()),
+                    }
+                }
+                if path == "/api/MainQuestSucceed" {
+                    return Err("quest rewards not implemented".into());
+                }
+                let outcome = crate::battle::Outcome::Failure;
+                crate::battle::finish(&mut db, player, token, outcome)?;
+                // shortcut: provisional response until the original finish response is verified.
+                Value::Map(Vec::new())
+            }
             _ => match crate::home::build(&db, &self.contracts, path) {
                 Ok(value) => value,
                 Err(error) => {
@@ -266,6 +468,8 @@ impl Game {
                     "INSERT OR IGNORE INTO players (id,name,tutorial_step,signature_id,cipher_token,login_session) VALUES (1,'Player',10000,?1,?2,?3)",
                     params![signature,cipher,session]
                 ).map_err(|e| e.to_string())?;
+                db.execute("INSERT OR IGNORE INTO player_backgrounds(id,player_id,background_id) VALUES (1,1,3)", [])
+                    .map_err(|e| e.to_string())?;
                 db.execute(
                     "INSERT OR IGNORE INTO units(id,player_id,unit_id,level) VALUES (1,1,10001,1)",
                     [],

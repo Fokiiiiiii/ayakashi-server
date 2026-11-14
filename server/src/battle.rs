@@ -174,6 +174,17 @@ pub fn start(
     })
 }
 
+pub fn read_adventure(db: &mut Connection, player: i64, episode: i64) -> Result<(), String> {
+    let tx=db.transaction().map_err(|e|e.to_string())?;
+    let data=record(&tx,"maqem","mainQuestEpisodeId",episode)?;
+    if field(&data,"mainQuestPartKind")? != 2 { return Err("episode is not an adventure".into()); }
+    let exists: bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM players WHERE id=?1)",[player],|r|r.get(0)).map_err(|e|e.to_string())?;
+    if !exists { return Err("player not found".into()); }
+    tx.execute("INSERT INTO quest_progress(player_id,episode_id,status) VALUES (?1,?2,63) ON CONFLICT(player_id,episode_id) DO UPDATE SET status=status | 63",params![player,episode]).map_err(|e|e.to_string())?;
+    tx.commit().map_err(|e|e.to_string())?;
+    Ok(())
+}
+
 pub fn finish(
     db: &mut Connection,
     player: i64,

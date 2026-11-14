@@ -12,7 +12,9 @@ data_dir = root / "data"
 scratch = Path(os.environ.get("AYAKASHI_WORK_DIR", str(Path.home() / "Documents/Codex/2026-11-14/l2ccp-cdn/work/ayakashi-server")))
 scratch.mkdir(parents=True, exist_ok=True)
 serial = sys.argv[1] if len(sys.argv) == 2 else "emulator-5554"
-database = data_dir / "ayakashi-private.sqlite"
+database = Path(os.environ.get("AYAKASHI_PLAYER_DB", str(data_dir / "ayakashi-private.sqlite")))
+default_master = data_dir / "ayakashi-master.sqlite"
+master_database = os.environ.get("AYAKASHI_MASTER_DB", str(default_master) if default_master.is_file() else None)
 token = data_dir / "common-token.bin"
 profile = data_dir / "mitm-profile"
 certificate = profile / "mitmproxy-ca-cert.pem"
@@ -22,7 +24,7 @@ adb = ["adb", "-s", serial]
 def command(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
-for required in (database, token, certificate, openssl):
+for required in (database, token, certificate, openssl, *([Path(master_database)] if master_database else [])):
     if not required.is_file():
         raise SystemExit(f"missing required file: {required}")
 proxy = subprocess.check_output(adb + ["shell", "settings", "get", "global", "http_proxy"], text=True).strip()
@@ -48,7 +50,7 @@ logs = []
 try:
     log = (scratch / "game-server.log").open("w", encoding="utf-8")
     logs.append(log)
-    server = subprocess.Popen([str(scratch / "rust-target/debug/game-server.exe"), str(database), str(token)], stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
+    server = subprocess.Popen([str(scratch / "rust-target/debug/game-server.exe"), str(database), str(token), *([master_database] if master_database else [])], stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
     log = (scratch / "gateway.log").open("w", encoding="utf-8")
     logs.append(log)
     gateway = subprocess.Popen([str(scratch / "rust-target/debug/gateway.exe")], stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)

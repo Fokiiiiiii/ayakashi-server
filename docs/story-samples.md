@@ -26,7 +26,7 @@ manifest の対応名はそれぞれ `adventure/eventdata/eventdata0000001.evsc.
 
 `evsc-inspection.txt` の命令一覧は 120 行で、内訳は 29 命令行と 91 operand/value 行。user opcode の出現数は次のとおり。これはこの 1 サンプルに含まれる出現数で、全形式の網羅数ではない。
 
-| user opcode | 出現数 |
+| 生 opcode（30以上） | 出現数 |
 |---:|---:|
 | 31 | 5 |
 | 32 | 5 |
@@ -101,7 +101,7 @@ manifest の 2,542 件の EVSC 名から、event ID 順の均等分散候補を�
 
 CDN base は前段の実通信で観測した https://game.ayarabu.com/AssetBundles/DmmAndroid/。各 logical path の hashed basename は fetch_story_pair.py／CDN-NAMING.md の式（SHA-256 を計 14 回、後続回は各 byte と 0x2c の XOR 後に hash）で計算した。既知 example.assetbundle の計算例と一致し、既知 EVSC の Range GET も 206、全長 2,032 bytes となった。
 
-23 組の各 EVSC／STRD に 1-byte Range GET を 1 回ずつ送り（計 46 件、すべて 206）、サイズを確定してから full GET を逐次実行した（timeout: Range 20 秒、full GET 45 秒、並列数 1）。full GET 46 件はすべて 200。各 Content-Length と受信 bytes が一致し、8 MiB を超える bundle はない。全 TextAsset の内名と magic (EVSC4.00／STRL1.00) を確認し、bundle と TextAsset の SHA-256 を保存した。既存 ID 1 の 2 bundle は再取得せず、依頼者が報告した 200 とローカル内容を別枠で照合した。
+23 組の各 EVSC／STRD に 1-byte Range GET を 1 回ずつ送り（計 46 件、すべて 206）、サイズを確定してから full GET を逐次実行した（timeout: Range 20 秒、full GET 45 秒、並列数 1）。full GET 46 件はすべて 200。各 Content-Length と受信 bytes が一致し、8 MiB を超える bundle はない。全 TextAsset の内名と magic (EVSC4.00／STRL1.00) を確認し、bundle と TextAsset の SHA-256 を保存した。既存 ID 1 の 2 bundle は再取得せず、前段で確認した HTTP 200 とローカル内容を別枠で照合した。
 
 ### EVSC record の読み方と opcode の数え方
 
@@ -185,11 +185,33 @@ NFC 正規化だけを適用した完全一致比較では、EVSC に合計 5036
 
 8.1.0 の [クライアント enum とディスパッチ解析](https://github.com/Fokiiiiiii/ayakashi-rumble-re/blob/main/analysis/spec/story-vm.md) と対応付けると、13=MOV、20=GOTO、21=END、22=IF、23=PUSHSTACK、24=POPSTACK。従って 30 以上だけの再生機には、少なくとも代入・分岐・スタック・終了を扱う処理が必要。IF の条件ゼロ時ジャンプと END の終了フラグは既存の静的解析で確認されているが、全命令の実行状態はこの頻度集計だけでは確定しない。
 
+### 8.1.0 ARM64 逆コンパイルで確認した system 命令
+
+以下は 8.1.0 クライアントの型定義と既存 ARM64 逆コンパイルによる静的確認であり、実行時観測ではない。24 サンプルでの opcode 出現数と、クライアント側の命令意味は別の根拠として扱う。
+
+| opcode／型 | 逆コンパイルで確認できた処理 | 解釈 |
+|---|---|---|
+| 13 `MOV` | RVA `0x1cf594c`。arg0 を変数参照として取得し、arg1 を F64 で読み、arg0 が変数ならその `EVSCLocalVariable` に `setData` し、同じ変数参照を評価結果に設定する。 | arg0 の変数スロットへ arg1 の数値を代入する。代入値は double として保持される。 |
+| 20 `GOTO` | RVA `0x1cf5d10`。arg0 を S64 で読み、`jumpEVSCCommand(uint)` を呼ぶ。ジャンプ関数 RVA は `0x1cf4bc4`。 | arg0 はコマンド領域先頭からの相対 byte offset。8-byte 境界とコマンド末尾までの範囲を検査する。クライアントは不正な位置を次位置 0 にする。 |
+| 23 `PUSHSTACK` | RVA `0x1cf5da0`。arg0 を F64 で読み、`EVSCLocalVariableStack.push(double)`（RVA `0x1cf7ca0`）へ渡す。 | 数値をローカル変数スタック末尾へ追加する。スタック値は `EVSCLocalVariable` として保持される。 |
+| 24 `POPSTACK` | RVA `0x1cf5dd4`。arg0 を S64 で読み、`EVSCLocalVariableStack.pop(uint)`（RVA `0x1cf7dd8`）へ渡す。 | 指定個数をスタック末尾から除去する。引数から uint への変換と、範囲外個数の実行時経路はこの静的資料だけでは完全に確定しない。 |
+| operand type 4 `STACK_VARIABLE` | `EVSCCommandType.STACK_VARIABLE=4`、`EVSCCommandParamStackVariable.variableOffset:int`。命令 RVA `0x1cf4e7c` は offset を `isLocalVariableEnabled` / `getLocalVariable` に渡す（RVA `0x1cf7e50` / `0x1cf7eb4`）。 | offset はスタック要素位置の相対値。範囲確認は要素数に offset を加え、`-1` は末尾要素を指す。数値アクセサーでは変数の `Value` を読み、S64 は double から整数へ変換する。 |
+
+型定義と命令本体は [8.1.0 dump.cs](https://github.com/Fokiiiiiii/ayakashi-rumble-re/blob/main/analysis/il2cpp/dump.cs) および [既存 ARM64 逆コンパイル](https://github.com/Fokiiiiiii/ayakashi-rumble-re/blob/main/analysis/decompiled/il2cpp-arm64-000100.c) にある。関連する型・アクセサーは `EVSCCommandType`、`EVSCCommandParamStackVariable`、`EventScriptCtrl.getInstructionArgumentAtVariable`、`getInstructionArgumentAtNumberS64/F64`、`EVSCLocalVariableStack`。
+
+#### 現在の VM 実装範囲と差
+
+`server/src/vm.rs` は上記4命令について、整数・浮動小数点・直接の `STACK_VARIABLE` operand を実行する。文字列、命令を含む入れ子 operand、未対応 opcode、対応外の引数形は `Unsupported` とする。入れ子命令は引数境界を読み飛ばせるが、深さは64まで。実行ステップ数には呼び出し側が指定する上限を設ける。
+
+安全側の差として、VM は無効な変数参照、POPSTACK の underflow、不正ジャンプをエラーにする。クライアントの無効ジャンプは次位置 0 に戻り、無効な stack-variable operand の例外・既定値経路もこの再構成では再現しない。また、VM はジャンプ先を解析済みの命令開始位置またはコマンド末尾に限定する一方、クライアントの共通ジャンプ関数で確認できる検査は8-byte境界とコマンド範囲までである。
+
+`requestStackSize` はローカル変数リストの初期容量計算に使われるが、容量超過時も push はリストへ追加する。従って固定スタック上限とは確認できない。現在の VM にも step 上限とは別のスタック要素数上限はない。文字列評価、入れ子演算の実行、全 opcode の完全な再現は未対応。これらの根拠から ch1/2 との対応付けは行わない。
+
 ### sample ごとの検証結果（文字列比較を含む）
 
 | event ID | 取得元 | EVSC bundle bytes / SHA-256 | EVSC string area (bytes / segments / unique / dup) | STRD bundle bytes / SHA-256 | STRL count / offset / text bytes | exact matches | system opcode 0–29 |
 |---:|---|---|---|---|---|---:|---|
-| 1 | 既存取得（HTTP 200 は依頼者報告） | 2032 / 2aa4a93564eb0d54958fdbcb6f1087f7fd19e63dc0a5ee8132dcb3829acd7272 | 776 / 10 / 6 / 4 | 1256 / d1db45886666f81fa863536bba051c7e8bfb2f9733df1563a14a5d1769b4e4e8 | 1 / 20 / 29 | 0 | 21:1 |
+| 1 | 前段で取得（HTTP 200） | 2032 / 2aa4a93564eb0d54958fdbcb6f1087f7fd19e63dc0a5ee8132dcb3829acd7272 | 776 / 10 / 6 / 4 | 1256 / d1db45886666f81fa863536bba051c7e8bfb2f9733df1563a14a5d1769b4e4e8 | 1 / 20 / 29 | 0 | 21:1 |
 | 3402 | 今回取得（HTTP 200） | 11184 / 8d30b0027452d83f2c863b3830f19cb689e891a09fdbf9aef0432fb0dcb7085e | 13648 / 157 / 105 / 52 | 1444 / dfa54a0108668e187febbf5ec07441f5cc4445f63f61cde987f1e1411ebca764 | 1 / 20 / 228 | 0 | 21:1 |
 | 10902 | 今回取得（HTTP 200） | 11075 / b24a97f86ba8cd4dadc79ada6479ffd5fc3eadb1aa736b42b5d9863139c94143 | 12412 / 210 / 130 / 80 | 1511 / 59d4d0d0b1152cd5896dc8ade2a21c6c7f759445a0ade949e57e1d60dea65a80 | 1 / 20 / 285 | 0 | 21:1 |
 | 14701 | 今回取得（HTTP 200） | 10168 / ccf74e4ea27b42fc8fa3a36aed44d4937a7c12ddcba263c318a0d12ec98eea4a | 11704 / 160 / 110 / 50 | 1511 / ab4ccdb7fe1c7200194372c8804b224d863ee4398e9b4f4eb6853e24f901fd76 | 1 / 20 / 291 | 0 | 21:1 |

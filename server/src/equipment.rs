@@ -1,0 +1,209 @@
+use std::{collections::HashMap, io::Cursor};
+
+use rmpv::Value;
+use rusqlite::{Connection, OptionalExtension};
+
+const EQUIPMENT_HEADER: &[&str] = &[
+    "equipmentUniqueId",
+    "ownerUniqueId",
+    "equipmentId",
+    "equipmentLevelId",
+    "experience",
+    "limitBreakCount",
+    "locking",
+    "obtainedNumber",
+    "forgingEnchantUniqueId",
+    "acquiredTime",
+];
+const ENCHANT_HEADER: &[&str] = &[
+    "enchantUniqueId",
+    "ownerUniqueId",
+    "recipeRarityId",
+    "skillId1",
+    "skillId2",
+    "skillId3",
+    "skillId4",
+    "skillId5",
+    "enchantableTarget",
+    "originRecipeTransferUniqueId",
+];
+
+/// Creates the owner-scoped inventory tables used by EquipmentListFetch.
+pub fn initialize_schema(db: &Connection) -> Result<(), String> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS player_equipments (
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            equipment_unique_id TEXT NOT NULL,
+            equipment_id TEXT NOT NULL,
+            equipment_level_id TEXT NOT NULL,
+            experience TEXT NOT NULL,
+            limit_break_count TEXT NOT NULL,
+            locking TEXT NOT NULL,
+            obtained_number TEXT NOT NULL,
+            forging_enchant_unique_id TEXT NOT NULL,
+            acquired_time TEXT NOT NULL,
+            PRIMARY KEY (player_id, equipment_unique_id)
+        );
+        CREATE TABLE IF NOT EXISTS player_enchantments (
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            enchant_unique_id TEXT NOT NULL,
+            recipe_rarity_id TEXT NOT NULL,
+            skill_id1 TEXT NOT NULL,
+            skill_id2 TEXT NOT NULL,
+            skill_id3 TEXT NOT NULL,
+            skill_id4 TEXT NOT NULL,
+            skill_id5 TEXT NOT NULL,
+            enchantable_target TEXT NOT NULL,
+            origin_recipe_transfer_unique_id TEXT NOT NULL,
+            PRIMARY KEY (player_id, enchant_unique_id)
+        );",
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Builds the EquipmentListFetch tuple arrays for one local player.
+pub fn build(
+    db: &Connection,
+    contracts: &serde_json::Value,
+    player_id: i64,
+) -> Result<Value, String> {
+    if player_id <= 0 {
+        return Err("invalid player ID".into());
+    }
+    let fields = contracts
+        .get("/api/EquipmentListFetch")
+        .and_then(|value| value.get("fields"))
+        .ok_or("missing equipment contract")?;
+    let equipment_header = contract_header(fields, "header", EQUIPMENT_HEADER)?;
+    let enchant_header = contract_header(fields, "enchantHeader", ENCHANT_HEADER)?;
+    let equipment_kinds = equipment_kinds(db)?;
+
+    let mut weapon_rows = Vec::new();
+    let mut armor_rows = Vec::new();
+    let mut query = db
+        .prepare(
+            "SELECT equipment_unique_id,equipment_id,equipment_level_id,experience,
+                    limit_break_count,locking,obtained_number,forging_enchant_unique_id,acquired_time
+             FROM player_equipments WHERE player_id=?1 ORDER BY equipment_unique_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = query
+        .query_map([player_id], |row| {
+            Ok((0..9)
+                .map(|i| row.get::<_, String>(i))
+                .collect::<Result<Vec<_>, _>>()?)
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let values = row.map_err(|e| e.to_string())?;
+        let kind = equipment_kinds
+            .get(&values[1])
+            .ok_or("equipment ID missing from master data")?;
+        let mut tuple = Vec::with_capacity(EQUIPMENT_HEADER.len());
+        tuple.push(Value::from(values[0].clone()));
+        tuple.push(Value::from(player_id.to_string()));
+        tuple.extend(values.iter().skip(1).cloned().map(Value::from));
+        match kind.as_str() {
+            "1" => weapon_rows.push(Value::Array(tuple)),
+            "2" => armor_rows.push(Value::Array(tuple)),
+            _ => return Err("unsupported equipment kind".into()),
+        }
+    }
+
+    let mut enchant_rows = Vec::new();
+    let mut query = db
+        .prepare(
+            "SELECT enchant_unique_id,recipe_rarity_id,skill_id1,skill_id2,skill_id3,
+                    skill_id4,skill_id5,enchantable_target,origin_recipe_transfer_unique_id
+             FROM player_enchantments WHERE player_id=?1 ORDER BY enchant_unique_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = query
+        .query_map([player_id], |row| {
+            Ok((0..9)
+                .map(|i| row.get::<_, String>(i))
+                .collect::<Result<Vec<_>, _>>()?)
+        })
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let values = row.map_err(|e| e.to_string())?;
+        let mut tuple = Vec::with_capacity(ENCHANT_HEADER.len());
+        tuple.push(Value::from(values[0].clone()));
+        tuple.push(Value::from(player_id.to_string()));
+        tuple.extend(values.iter().skip(1).cloned().map(Value::from));
+        enchant_rows.push(Value::Array(tuple));
+    }
+
+    Ok(Value::Map(vec![
+        (Value::from("header"), Value::Array(equipment_header)),
+        (Value::from("weaponDatas"), Value::Array(weapon_rows)),
+        (Value::from("armorDatas"), Value::Array(armor_rows)),
+        (Value::from("enchantHeader"), Value::Array(enchant_header)),
+        (Value::from("enchantDatas"), Value::Array(enchant_rows)),
+    ]))
+}
+
+fn equipment_kinds(db: &Connection) -> Result<HashMap<String, String>, String> {
+    let bytes: Option<Vec<u8>> = db
+        .query_row(
+            "SELECT records_messagepack FROM master_cache WHERE name='eqm'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let bytes = bytes.ok_or("missing equipment master data")?;
+    let records = rmpv::decode::read_value(&mut Cursor::new(bytes))
+        .map_err(|e| e.to_string())?
+        .as_array()
+        .cloned()
+        .ok_or("invalid equipment master data")?;
+    let header = records
+        .first()
+        .and_then(Value::as_array)
+        .ok_or("missing equipment master header")?;
+    let equipment_id = header
+        .iter()
+        .position(|field| field.as_str() == Some("equipmentId"))
+        .ok_or("missing equipment ID field")?;
+    let equipment_kind = header
+        .iter()
+        .position(|field| field.as_str() == Some("equipmentKind"))
+        .ok_or("missing equipment kind field")?;
+    let mut result = HashMap::new();
+    for record in records.iter().skip(1) {
+        let record = record.as_array().ok_or("invalid equipment master row")?;
+        let id = record
+            .get(equipment_id)
+            .and_then(Value::as_str)
+            .ok_or("invalid equipment master ID")?;
+        let kind = record
+            .get(equipment_kind)
+            .and_then(Value::as_str)
+            .ok_or("invalid equipment master kind")?;
+        if result.insert(id.to_owned(), kind.to_owned()).is_some() {
+            return Err("duplicate equipment master ID".into());
+        }
+    }
+    Ok(result)
+}
+
+fn contract_header(
+    fields: &serde_json::Value,
+    key: &str,
+    expected: &[&str],
+) -> Result<Vec<Value>, String> {
+    let actual = fields
+        .get(key)
+        .and_then(|value| value.get("fields"))
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| format!("missing equipment {key}"))?;
+    let names = actual
+        .iter()
+        .map(|field| field.as_str().ok_or("invalid equipment header field"))
+        .collect::<Result<Vec<_>, _>>()?;
+    if names != expected {
+        return Err(format!("unexpected equipment {key}"));
+    }
+    Ok(names.into_iter().map(Value::from).collect())
+}

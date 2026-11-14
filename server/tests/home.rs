@@ -1,3 +1,5 @@
+#[path = "../src/gacha.rs"]
+mod gacha;
 #[path = "../src/home.rs"]
 mod home;
 use rusqlite::Connection;
@@ -6,14 +8,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 fn setup() -> (Connection, Value) {
     let db = Connection::open_in_memory().unwrap();
-    db.execute_batch("CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT,tutorial_step INTEGER,ap INTEGER,max_ap INTEGER,ap_updated_at INTEGER,name_change_count INTEGER,owner_status INTEGER);
+    db.execute_batch("CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT,tutorial_step INTEGER,ap INTEGER,max_ap INTEGER,ap_updated_at INTEGER,name_change_count INTEGER,owner_status INTEGER,selected_background_id INTEGER,last_played_episode INTEGER,free_stones INTEGER,game_money INTEGER);
+        CREATE TABLE player_backgrounds(id INTEGER PRIMARY KEY,player_id INTEGER,background_id INTEGER);
         CREATE TABLE player_aliases(player_id INTEGER,alias_id INTEGER,amount INTEGER,looked INTEGER,PRIMARY KEY(player_id,alias_id));
         CREATE TABLE units(id INTEGER PRIMARY KEY,player_id INTEGER,unit_id INTEGER,level INTEGER);
         CREATE TABLE parties(id INTEGER PRIMARY KEY,player_id INTEGER,name TEXT,category INTEGER,unit_id INTEGER);
         CREATE TABLE quest_progress(player_id INTEGER,episode_id INTEGER,status INTEGER,PRIMARY KEY(player_id,episode_id));
         CREATE TABLE mission_progress(player_id INTEGER,mission_id INTEGER,progress_rate REAL);
         CREATE TABLE player_features(player_id INTEGER,feature TEXT,value BLOB);
-        INSERT INTO players VALUES(1,'test',7,4,10,0,2,3);").unwrap();
+        INSERT INTO players VALUES(1,'test',7,4,10,0,2,3,1,0,123456,654321); INSERT INTO player_backgrounds VALUES(1,1,3);").unwrap();
     (
         db,
         serde_json::from_str(include_str!("../contracts/home.json")).unwrap(),
@@ -33,6 +36,14 @@ fn owner_ap_count_and_recovery_are_database_driven() {
     let get = || home::build(&db, &contracts, "/api/OwnerInfoFetch").unwrap();
     let v = get();
     let data = field(&v, "data");
+    assert_eq!(field(data, "freePaymentStoneCount").as_str(), Some("123456"));
+    assert_eq!(field(data, "gameMoneyCount").as_str(), Some("654321"));
+    assert_eq!(
+        field(data, "selectedMyPageBackgroundUniqueId").as_str(),
+        Some("1")
+    );
+    let backgrounds = home::build(&db, &contracts, "/api/MyPageBackgroundListFetch").unwrap();
+    assert_eq!(field(&backgrounds, "datas")[0][2].as_str(), Some("3"));
     assert_eq!(field(data, "ap").as_str(), Some("4"));
     assert_eq!(field(data, "havingUnitCount").as_str(), Some("0"));
     assert_eq!(field(data, "lastApRecoveryTime").as_i64(), Some(0));
