@@ -1,4 +1,4 @@
-use ayakashi_re::{decode_evsc, encode_s32, token_key_iv};
+use ayakashi_re::{encode_s32, token_key_iv};
 
 #[test]
 fn integer_encodings_match_client_boundaries() {
@@ -24,20 +24,4 @@ fn token_permutation_and_length_validation() {
     assert_eq!(iv[0], 35);
     assert_eq!(iv[15], 32);
     assert!(token_key_iv(&token[..47]).is_err());
-}
-
-#[test]
-fn evsc_decodes_command_and_rejects_truncation() {
-    let mut data = vec![0; 52];
-    data[..4].copy_from_slice(b"EVSC");
-    data[4..8].copy_from_slice(b"4.00");
-    data[8..12].copy_from_slice(&44u32.to_le_bytes());
-    data[12..16].copy_from_slice(&1u32.to_le_bytes());
-    data[44..48].copy_from_slice(&0x12345600u32.to_le_bytes());
-    data[48..52].copy_from_slice(&0x00020015u32.to_le_bytes());
-    let commands = decode_evsc(&data).unwrap();
-    assert_eq!(commands[0].kind, 0);
-    assert_eq!(commands[0].debug_offset, 0x123456);
-    assert_eq!(commands[0].parameter, 0x00020015);
-    assert!(decode_evsc(&data[..51]).is_err());
 }

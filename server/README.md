@@ -42,12 +42,9 @@ python server/tools/make_database.py data/ayakashi-private.sqlite C:/Users/yutai
 - 物語戦闘の開始・失敗 API は試験実装です。AP 消費・失敗時返却を扱いますが、報酬の損失を防ぐため成功 API は報酬生成の実装まで拒否します。実クライアントでの戦闘は未検証です。
 - 起動時には利用者の既存マスター／アセットキャッシュが必要な場合があります。
 
-## テスト・ストーリー解析
+## テスト
 
 ~~~powershell
 cargo test --manifest-path server/Cargo.toml
 python -m unittest discover -s server/tests -p 'test_*.py'
-cargo run --manifest-path server/Cargo.toml --bin story-inspect -- <EVSCまたはSTRLファイル>
 ~~~
-
-story-inspect は EVSC 命令と STRL の列挙までです。表示・音声を含むストーリー再生機は未実装です。

@@ -5,7 +5,6 @@ pub mod cdn;
 pub mod equipment;
 pub mod roster;
 pub mod scenario;
-pub mod vm;
 pub mod game;
 pub mod gacha;
 mod home;
@@ -86,30 +85,6 @@ pub fn unpack_text(token: &[u8], data: &str, hash: &str) -> Result<Vec<u8>, &'st
         .map_err(|_| "invalid ciphertext or padding")
 }
 
-pub fn decode_strl(data: &[u8]) -> Result<Vec<String>, &'static str> {
-    if data.len() < 16 || &data[..4] != b"STRL" {
-        return Err("invalid STRL header");
-    }
-    let count = u32::from_le_bytes(data[8..12].try_into().map_err(|_| "bad count")?) as usize;
-    let end = count
-        .checked_mul(4)
-        .and_then(|n| n.checked_add(16))
-        .ok_or("offset table overflow")?;
-    let offsets = data.get(16..end).ok_or("truncated offset table")?;
-    let mut result = Vec::with_capacity(count);
-    for entry in offsets.as_chunks::<4>().0 {
-        let offset = u32::from_le_bytes(*entry) as usize;
-        let tail = data.get(offset..).ok_or("string offset out of bounds")?;
-        let length = tail
-            .iter()
-            .position(|&c| c == 0)
-            .ok_or("unterminated string")?;
-        let value = std::str::from_utf8(&tail[..length]).map_err(|_| "invalid UTF-8")?;
-        result.push(value.to_owned());
-    }
-    Ok(result)
-}
-
 pub fn token_key_iv(token: &[u8]) -> Result<([u8; 32], [u8; 16]), &'static str> {
     if token.len() != 48 {
         return Err("token must be exactly 48 bytes");
@@ -151,33 +126,4 @@ pub fn encode_s32(value: i32) -> Vec<u8> {
             v
         }
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct EvscCommand {
-    pub kind: u8,
-    pub debug_offset: u32,
-    pub parameter: u32,
-}
-
-pub fn decode_evsc(data: &[u8]) -> Result<Vec<EvscCommand>, &'static str> {
-    if data.len() < 44 || &data[..4] != b"EVSC" || &data[4..8] < b"4.00" {
-        return Err("invalid or unsupported EVSC header");
-    }
-    let offset = u32::from_le_bytes(data[8..12].try_into().map_err(|_| "bad offset")?) as usize;
-    let count = u32::from_le_bytes(data[12..16].try_into().map_err(|_| "bad count")?) as usize;
-    let size = count.checked_mul(8).ok_or("command size overflow")?;
-    let end = offset.checked_add(size).ok_or("command offset overflow")?;
-    let bytes = data.get(offset..end).ok_or("truncated commands")?;
-    let mut commands = Vec::with_capacity(count);
-    for chunk in bytes.as_chunks::<8>().0 {
-        let head = u32::from_le_bytes(chunk[..4].try_into().map_err(|_| "bad command")?);
-        let parameter = u32::from_le_bytes(chunk[4..].try_into().map_err(|_| "bad command")?);
-        commands.push(EvscCommand {
-            kind: head as u8,
-            debug_offset: head >> 8,
-            parameter,
-        });
-    }
-    Ok(commands)
 }
