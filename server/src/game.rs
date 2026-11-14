@@ -1,4 +1,5 @@
 use rmpv::Value;
+use base64::{engine::general_purpose::URL_SAFE, Engine};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{io::Cursor, sync::Mutex};
 use uuid::Uuid;
@@ -68,6 +69,55 @@ fn ensure_roster(db: &mut Connection, player_id: i64) -> Result<(), String> {
         crate::roster::provision(db, player_id)?;
     }
     Ok(())
+}
+
+
+fn sort_settings_fetch(
+    db: &Connection,
+    contracts: &serde_json::Value,
+    player_id: i64,
+) -> Result<Value, String> {
+    if player_id <= 0 {
+        return Err("invalid player ID".into());
+    }
+    let fields = contracts
+        .get("/api/SortSettingsSaveInfoFetch")
+        .and_then(|value| value.get("fields"))
+        .and_then(|value| value.get("data"))
+        .and_then(|value| value.get("fields"))
+        .and_then(serde_json::Value::as_object)
+        .ok_or("missing sort settings fetch contract")?;
+    for (name, expected_type) in [
+        ("encodedBinary", "string"),
+        ("ownerUniqueId", "numeric_string"),
+        ("sortSettingsSaveUniqueId", "numeric_string"),
+    ] {
+        if fields.get(name).and_then(|field| field.get("type")).and_then(serde_json::Value::as_str)
+            != Some(expected_type)
+        {
+            return Err(format!("invalid sort settings fetch field: {name}"));
+        }
+    }
+    let saved: Option<Vec<u8>> = db
+        .query_row(
+            "SELECT value FROM player_features WHERE player_id=?1 AND feature='sort_settings'",
+            [player_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let encoded = saved
+        .as_ref()
+        .map(|bytes| URL_SAFE.encode(bytes).replace('=', "."))
+        .unwrap_or_default();
+    Ok(Value::Map(vec![(
+        Value::from("data"),
+        Value::Map(vec![
+            (Value::from("encodedBinary"), Value::from(encoded)),
+            (Value::from("ownerUniqueId"), Value::from(player_id.to_string())),
+            (Value::from("sortSettingsSaveUniqueId"), Value::from(if saved.is_some() { "1" } else { "0" })),
+        ]),
+    )]))
 }
 
 impl Game {
@@ -320,6 +370,41 @@ impl Game {
             "/api/EquipmentListFetch" => {
                 let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
                 crate::equipment::build(&db, &self.contracts, player)?
+            }
+            "/api/SortSettingsSaveInfoUpdate" => {
+                let player: i64 = db
+                    .query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                // Assumption: like mission/menu saves, the client's encodedBinary update is a MessagePack bin.
+                let Value::Binary(bytes) = &request["encodedBinary"] else {
+                    return Err("missing binary encodedBinary".into());
+                };
+                let tx = db.transaction().map_err(|e| e.to_string())?;
+                tx.execute(
+                    "INSERT INTO player_features(player_id,feature,value) VALUES(?1,'sort_settings',?2)
+                     ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value",
+                    params![player, bytes],
+                )
+                .map_err(|e| e.to_string())?;
+                tx.commit().map_err(|e| e.to_string())?;
+                Value::Map(Vec::new())
+            }
+            "/api/SortSettingsSaveInfoFetch" => {
+                let player: i64 = db
+                    .query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                sort_settings_fetch(&db, &self.contracts, player)?
+            }
+            "/api/HaremBrowse" | "/api/HaremBrowseListFetch" => {
+                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
+                if path == "/api/HaremBrowse" {
+                    let harem_id = request["haremId"].as_i64().ok_or("invalid haremId")?;
+                    let browse_number = request["browseNumber"].as_i64().ok_or("invalid browseNumber")?;
+                    crate::scenario::record_harem_browse(&mut db, player, harem_id, browse_number)?;
+                    Value::Map(Vec::new())
+                } else {
+                    crate::scenario::fetch_harem_browse_records(&db, &self.contracts, player)?
+                }
             }
             "/api/ScenarioReadRecordFetch" => {
                 let player: i64 = db

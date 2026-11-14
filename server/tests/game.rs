@@ -336,6 +336,119 @@ fn version_response_is_generated_from_current_database() {
 
 
 #[test]
+fn sort_settings_update_persists_exact_payload_per_authenticated_player() {
+    use rusqlite::OpenFlags;
+
+    let uri = "file:sort_settings_save_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY, signature_id TEXT NOT NULL UNIQUE,
+             cipher_token BLOB NOT NULL, login_session TEXT NOT NULL);
+         CREATE TABLE player_features(player_id INTEGER NOT NULL, feature TEXT NOT NULL,
+             value BLOB, PRIMARY KEY(player_id,feature));
+         INSERT INTO players VALUES(1,'sig-1',zeroblob(48),'session-1');
+         INSERT INTO players VALUES(2,'sig-2',zeroblob(48),'session-2');
+         INSERT INTO players VALUES(3,'sig-3',zeroblob(48),'session-3');
+         INSERT INTO player_features VALUES(1,'mission_situation',X'ABCD');",
+    )
+    .unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let token = vec![7; 48];
+    let game = Game::new(db, token.clone()).unwrap();
+    let call = |path: &str, signature: &str, session: &str, extra: Option<(&str, Value)>| {
+        let mut fields = vec![
+            (Value::from("loginSessionToken"), Value::from(session)),
+            (Value::from("supportDataFormat"), Value::from(2)),
+        ];
+        if let Some((key, value)) = extra {
+            fields.push((Value::from(key), value));
+        }
+        let mut request = Vec::new();
+        write_value(&mut request, &Value::Map(fields)).unwrap();
+        let response = game.dispatch_guest(path, &request, signature)?;
+        let (reply_token, _) = game.credentials(signature)?;
+        let plaintext = unpack_binary(&reply_token, &response.body).map_err(str::to_owned)?;
+        Ok::<Value, String>(read_value(&mut Cursor::new(plaintext)).unwrap())
+    };
+
+    assert_eq!(
+        call(
+            "/api/SortSettingsSaveInfoUpdate",
+            "sig-1",
+            "session-1",
+            Some(("encodedBinary", Value::Binary(vec![1, 2, 3]))),
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    call(
+        "/api/SortSettingsSaveInfoUpdate",
+        "sig-2",
+        "session-2",
+        Some(("encodedBinary", Value::Binary(vec![9, 8]))),
+    )
+    .unwrap();
+
+    let first = call(
+        "/api/SortSettingsSaveInfoFetch",
+        "sig-1",
+        "session-1",
+        None,
+    )
+    .unwrap();
+    assert_eq!(first["data"]["encodedBinary"].as_str(), Some("AQID"));
+    assert_eq!(first["data"]["ownerUniqueId"].as_str(), Some("1"));
+    assert_eq!(first["data"]["sortSettingsSaveUniqueId"].as_str(), Some("1"));
+    let second = call(
+        "/api/SortSettingsSaveInfoFetch",
+        "sig-2",
+        "session-2",
+        None,
+    )
+    .unwrap();
+    assert_eq!(second["data"]["encodedBinary"].as_str(), Some("CQg."));
+    assert_eq!(second["data"]["ownerUniqueId"].as_str(), Some("2"));
+    let empty = call(
+        "/api/SortSettingsSaveInfoFetch",
+        "sig-3",
+        "session-3",
+        None,
+    )
+    .unwrap();
+    assert_eq!(empty["data"]["encodedBinary"].as_str(), Some(""));
+    assert_eq!(empty["data"]["ownerUniqueId"].as_str(), Some("3"));
+    assert_eq!(empty["data"]["sortSettingsSaveUniqueId"].as_str(), Some("0"));
+
+    assert!(call(
+        "/api/SortSettingsSaveInfoUpdate",
+        "sig-1",
+        "session-1",
+        Some(("encodedBinary", Value::from("not a binary"))),
+    )
+    .is_err());
+    let preserved = call(
+        "/api/SortSettingsSaveInfoFetch",
+        "sig-1",
+        "session-1",
+        None,
+    )
+    .unwrap();
+    assert_eq!(preserved["data"]["encodedBinary"].as_str(), Some("AQID"));
+    let unrelated: Vec<u8> = inspect
+        .query_row(
+            "SELECT value FROM player_features WHERE player_id=1 AND feature='mission_situation'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(unrelated, vec![0xab, 0xcd]);
+}
+
+
+#[test]
 fn authenticated_roster_fetch_keeps_unknown_and_duplicate_units() {
     use rusqlite::OpenFlags;
 

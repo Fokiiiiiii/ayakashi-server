@@ -1,13 +1,17 @@
 #[path = "../src/scenario.rs"]
 mod scenario;
 
+use rmpv::Value;
 use rusqlite::Connection;
 use serde_json::json;
 
 fn database() -> Connection {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch(
-        "CREATE TABLE scenario_read_records (
+        "PRAGMA foreign_keys=ON;
+         CREATE TABLE players(id INTEGER PRIMARY KEY);
+         INSERT INTO players VALUES(11),(22);
+         CREATE TABLE scenario_read_records (
             record_unique_id INTEGER PRIMARY KEY AUTOINCREMENT,
             owner_unique_id INTEGER NOT NULL,
             adventure_id INTEGER NOT NULL,
@@ -33,6 +37,24 @@ fn contract() -> serde_json::Value {
                         "playCount",
                         "skipCount",
                         "lastReadTime"
+                    ]
+                }
+            }
+        }
+    })
+}
+
+fn harem_contract() -> serde_json::Value {
+    json!({
+        "/api/HaremBrowseListFetch": {
+            "fields": {
+                "datas": { "type": "array" },
+                "header": {
+                    "fields": [
+                        "haremBrowseUniqueId",
+                        "ownerUniqueId",
+                        "haremId",
+                        "browseCount"
                     ]
                 }
             }
@@ -113,4 +135,70 @@ fn rejects_contract_header_mismatch() {
     let mut schema = contract();
     schema["/api/ScenarioReadRecordFetch"]["fields"]["header"]["fields"][0] = json!("wrong");
     assert!(scenario::fetch_records(&db, &schema, 11).is_err());
+}
+
+#[test]
+fn harem_browse_persists_per_player_and_ignores_retries_and_old_numbers() {
+    let mut db = database();
+    let empty = scenario::fetch_harem_browse_records(&db, &harem_contract(), 11).unwrap();
+    assert!(empty["datas"].as_array().unwrap().is_empty());
+    let table_count: i64 = db
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='harem_browse_records'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(table_count, 0);
+
+    for number in [2, 2, 1, 3] {
+        scenario::record_harem_browse(&mut db, 11, 501, number).unwrap();
+    }
+    scenario::record_harem_browse(&mut db, 11, 502, 0).unwrap();
+    scenario::record_harem_browse(&mut db, 22, 501, 2).unwrap();
+    scenario::record_harem_browse(&mut db, 11, i32::MAX as i64, i32::MAX as i64).unwrap();
+
+    assert!(scenario::record_harem_browse(&mut db, 11, 0, 1).is_err());
+    assert!(scenario::record_harem_browse(&mut db, 11, i32::MAX as i64 + 1, 1).is_err());
+    assert!(scenario::record_harem_browse(&mut db, 11, 501, -1).is_err());
+    assert!(scenario::record_harem_browse(&mut db, 11, 501, i32::MAX as i64 + 1).is_err());
+
+    let first = scenario::fetch_harem_browse_records(&db, &harem_contract(), 11).unwrap();
+    assert_eq!(
+        first["header"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::as_str)
+            .collect::<Vec<_>>(),
+        vec![
+            Some("haremBrowseUniqueId"),
+            Some("ownerUniqueId"),
+            Some("haremId"),
+            Some("browseCount"),
+        ]
+    );
+    let rows = first["datas"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0][1].as_str(), Some("11"));
+    assert_eq!(rows[0][2].as_str(), Some("501"));
+    assert_eq!(rows[0][3].as_str(), Some("3"));
+    assert_eq!(rows[1][2].as_str(), Some("502"));
+    assert_eq!(rows[1][3].as_str(), Some("0"));
+    assert_eq!(rows[2][2].as_str(), Some("2147483647"));
+    assert_eq!(rows[2][3].as_str(), Some("2147483647"));
+    assert!(rows[0][0].as_str().unwrap().parse::<i64>().unwrap() > 0);
+
+    let second = scenario::fetch_harem_browse_records(&db, &harem_contract(), 22).unwrap();
+    assert_eq!(second["datas"].as_array().unwrap().len(), 1);
+    assert_eq!(second["datas"][0][2].as_str(), Some("501"));
+    assert_eq!(second["datas"][0][3].as_str(), Some("2"));
+}
+
+#[test]
+fn harem_browse_fetch_rejects_contract_header_mismatch() {
+    let db = database();
+    let mut schema = harem_contract();
+    schema["/api/HaremBrowseListFetch"]["fields"]["header"]["fields"][0] = json!("unexpected");
+    assert!(scenario::fetch_harem_browse_records(&db, &schema, 11).is_err());
 }

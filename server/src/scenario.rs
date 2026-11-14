@@ -1,7 +1,34 @@
 use rmpv::Value;
 use rusqlite::{params, Connection, OptionalExtension};
 
+const CREATE_HAREM_TABLE: &str = r#"CREATE TABLE IF NOT EXISTS harem_browse_records (
+    harem_browse_unique_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_unique_id INTEGER NOT NULL REFERENCES players(id),
+    harem_id INTEGER NOT NULL CHECK(harem_id BETWEEN 1 AND 2147483647),
+    browse_count INTEGER NOT NULL CHECK(browse_count BETWEEN 0 AND 2147483647),
+    UNIQUE(owner_unique_id, harem_id)
+);"#;
+const HAREM_FETCH_PATH: &str = "/api/HaremBrowseListFetch";
 const FETCH_PATH: &str = "/api/ScenarioReadRecordFetch";
+
+#[derive(Debug, PartialEq, Eq)]
+struct HaremBrowseRecord {
+    harem_browse_unique_id: i64,
+    owner_unique_id: i64,
+    harem_id: i64,
+    browse_count: i64,
+}
+
+impl HaremBrowseRecord {
+    fn into_value(self) -> Value {
+        Value::Array(vec![
+            Value::from(self.harem_browse_unique_id.to_string()),
+            Value::from(self.owner_unique_id.to_string()),
+            Value::from(self.harem_id.to_string()),
+            Value::from(self.browse_count.to_string()),
+        ])
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 struct ScenarioReadRecord {
@@ -83,6 +110,114 @@ pub fn record_read(
         }
     }
     tx.commit().map_err(|e| e.to_string())
+}
+
+/// Persists a HaremBrowse report in player state.
+/// Assumption: browse_number is a cumulative per-harem sequence; static client evidence is unavailable.
+pub fn record_harem_browse(
+    db: &mut Connection,
+    player_id: i64,
+    harem_id: i64,
+    browse_number: i64,
+) -> Result<(), String> {
+    if player_id <= 0 {
+        return Err("invalid player ID".into());
+    }
+    if !(1..=i32::MAX as i64).contains(&harem_id) {
+        return Err("invalid haremId".into());
+    }
+    if !(0..=i32::MAX as i64).contains(&browse_number) {
+        return Err("invalid browseNumber".into());
+    }
+
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    tx.execute_batch(CREATE_HAREM_TABLE)
+        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO harem_browse_records(owner_unique_id,harem_id,browse_count)
+         VALUES (?1,?2,?3)
+         ON CONFLICT(owner_unique_id,harem_id)
+         DO UPDATE SET browse_count=MAX(browse_count,excluded.browse_count)",
+        params![player_id, harem_id, browse_number],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+pub fn fetch_harem_browse_records(
+    db: &Connection,
+    contracts: &serde_json::Value,
+    player_id: i64,
+) -> Result<Value, String> {
+    if player_id <= 0 {
+        return Err("invalid player ID".into());
+    }
+    let header = contracts
+        .get(HAREM_FETCH_PATH)
+        .and_then(|schema| schema.get("fields"))
+        .and_then(|fields| fields.get("header"))
+        .and_then(|header| header.get("fields"))
+        .and_then(serde_json::Value::as_array)
+        .ok_or("missing HaremBrowseListFetch header")?;
+    let header: Vec<Value> = header
+        .iter()
+        .map(|field| {
+            field
+                .as_str()
+                .map(Value::from)
+                .ok_or_else(|| "invalid HaremBrowseListFetch header field".to_owned())
+        })
+        .collect::<Result<_, _>>()?;
+    let expected = [
+        "haremBrowseUniqueId",
+        "ownerUniqueId",
+        "haremId",
+        "browseCount",
+    ];
+    if header.len() != expected.len()
+        || header
+            .iter()
+            .zip(expected)
+            .any(|(actual, expected)| actual.as_str() != Some(expected))
+    {
+        return Err("invalid HaremBrowseListFetch header".into());
+    }
+
+    let table_exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='harem_browse_records')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let mut datas = Vec::new();
+    if table_exists {
+        let mut statement = db
+            .prepare(
+                "SELECT harem_browse_unique_id,owner_unique_id,harem_id,browse_count
+                 FROM harem_browse_records WHERE owner_unique_id=?1 ORDER BY harem_id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([player_id], |row| {
+                Ok(HaremBrowseRecord {
+                    harem_browse_unique_id: row.get(0)?,
+                    owner_unique_id: row.get(1)?,
+                    harem_id: row.get(2)?,
+                    browse_count: row.get(3)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            datas.push(row.map_err(|e| e.to_string())?.into_value());
+        }
+    }
+    Ok(Value::Map(vec![
+        (Value::from("header"), Value::Array(header)),
+        (Value::from("datas"), Value::Array(datas)),
+    ]))
 }
 
 fn fetch_rows(db: &Connection, player_id: i64) -> Result<Vec<ScenarioReadRecord>, String> {
