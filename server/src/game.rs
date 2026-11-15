@@ -56,6 +56,7 @@ fn migrate_database(db: &mut Connection) -> Result<(), String> {
     crate::items::initialize_schema(&tx)?;
     crate::gallery::initialize_schema(&tx)?;
     crate::purchase::initialize_schema(&tx)?;
+    crate::currency::initialize_schema(&tx)?;
     crate::presents::initialize_schema(&tx)?;
     crate::friends::initialize_schema(&tx)?;
     tx.commit().map_err(|e| e.to_string())
@@ -443,6 +444,16 @@ impl Game {
                     .map_err(|e| e.to_string())?;
                 crate::raid_boss::fetch_list(&db, &self.contracts, player)?
             }
+            "/api/RaidQuestReliefRequest" => {
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|error| error.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+                crate::raid_relief::request(&mut db, owner_id, &request, now)?
+            }
             "/api/RaidQuestBossRegister" => {
                 let player: i64 = db
                     .query_row(
@@ -577,6 +588,71 @@ impl Game {
                     crate::shop_marker::fetch(&db, &self.contracts, player)?
                 }
             }
+            "/api/PaymentItemSettlementApply" => {
+                let item_id = request["paymentItemId"]
+                    .as_i64()
+                    .filter(|id| (1..=i32::MAX as i64).contains(id))
+                    .ok_or("invalid paymentItemId")?;
+                let receipt = request["receipt"].as_str().ok_or("invalid receipt")?;
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|error| error.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+                crate::purchase::apply_dmm_receipt_at(&mut db, owner_id, item_id, receipt, now)?;
+                Value::Map(Vec::new())
+            }
+            "/api/PaymentItemPaidDecide" | "/api/PaymentItemLiquidate" => {
+                let settlement_id = request["paymentItemSettlementUniqueId"]
+                    .as_i64()
+                    .filter(|id| (1..=i32::MAX as i64).contains(id))
+                    .ok_or("invalid paymentItemSettlementUniqueId")?;
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|error| error.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+                if path == "/api/PaymentItemPaidDecide" {
+                    let status = request["dmmPaymentStatus"]
+                        .as_i64()
+                        .ok_or("invalid dmmPaymentStatus")?;
+                    let token = request["settlementToken"]
+                        .as_str()
+                        .ok_or("invalid settlementToken")?;
+                    crate::purchase::decide_dmm_payment_at(
+                        &mut db,
+                        owner_id,
+                        settlement_id,
+                        status,
+                        token,
+                        now,
+                    )?;
+                    Value::Map(Vec::new())
+                } else {
+                    crate::purchase::liquidate_dmm_payment_at(
+                        &mut db,
+                        owner_id,
+                        settlement_id,
+                        now,
+                    )?
+                }
+            }
+            "/api/PaymentItemSettlementStateRefer" => {
+                let token = request["settlementToken"]
+                    .as_str()
+                    .ok_or("invalid settlementToken")?;
+                let state = crate::purchase::dmm_payment_state_at(&db, owner_id, token)?;
+                Value::Map(vec![(Value::from("state"), Value::from(state))])
+            }
+            "/api/ChargedPaymentStoneListFetch"
+            | "/api/PaymentItemBuyRecordFetch"
+            | "/api/UnliquidatedPaymentItemListFetch" => {
+                crate::currency::build(&db, &self.contracts, path, owner_id)?
+            }
             "/api/PaymentItemMarkerUpdate" | "/api/PaymentItemMarkerFetch" => {
                 let player: i64 = db
                     .query_row(
@@ -639,6 +715,40 @@ impl Game {
                     crate::purchase::shop_buy_records(&db, &self.contracts, player)?
                 }
             }
+            "/api/ScoreFightsTeamPartyOrganize" => {
+                let integer = |value: &Value| {
+                    value
+                        .as_i64()
+                        .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+                };
+                let quest_id = integer(&request["questId"])
+                    .filter(|id| (1..=i32::MAX as i64).contains(id))
+                    .ok_or("invalid questId")?;
+                let battle_ids = request["battleIds"].as_array().ok_or("invalid battleIds")?;
+                let (header, rows) = crate::raid_boss::master_records(&db, "scfbm")?;
+                let battle_index = header
+                    .iter()
+                    .position(|field| field == "battleId")
+                    .ok_or("missing ScoreFightsBattle battleId field")?;
+                let quest_index = header
+                    .iter()
+                    .position(|field| field == "questId")
+                    .ok_or("missing ScoreFightsBattle questId field")?;
+                for battle in battle_ids {
+                    let battle_id = integer(battle)
+                        .filter(|id| (1..=i32::MAX as i64).contains(id))
+                        .ok_or("invalid battleId")?;
+                    let mut matches = rows
+                        .iter()
+                        .filter(|row| integer(&row[battle_index]) == Some(battle_id));
+                    let row = matches.next().ok_or("ScoreFightsBattle record not found")?;
+                    if matches.next().is_some() || integer(&row[quest_index]) != Some(quest_id) {
+                        return Err("ScoreFights questId mismatch or ambiguous battleId".into());
+                    }
+                }
+                crate::score_fights::organize_team(&mut db, owner_id, &request)?;
+                Value::Map(Vec::new())
+            }
             "/api/PartyNameChange" => crate::party_extra::name_change(&mut db, owner_id, &request)?,
             // Route names inferred from friends.rs action labels; no RE API contract is checked in.
             "/api/FriendListFetch" => crate::friends::fetch(&db, owner_id)?,
@@ -692,6 +802,22 @@ impl Game {
                     crate::mypage::fetch(&db, &self.contracts, player)?
                 }
             }
+            "/api/ChatSessionFetch" => crate::guild_chat::session_fetch(&db, owner_id, &request)?,
+            "/api/GuildChatStart" => crate::guild_chat::start(&mut db, owner_id, &request)?,
+            "/api/GuildChatFinish" => crate::guild_chat::finish(&mut db, owner_id, &request)?,
+            "/api/GuildChatMessageListFetch" => {
+                crate::guild_chat::message_list_fetch(&mut db, owner_id, &request)?
+            }
+            "/api/GuildChatCommentPost" => {
+                crate::guild_chat::comment_post(&mut db, owner_id, &request)?
+            }
+            "/api/GuildChatStampPost" => {
+                crate::guild_chat::stamp_post(&mut db, owner_id, &request)?
+            }
+            "/api/GuildChatMessageDelete" => {
+                crate::guild_chat::message_delete(&mut db, owner_id, &request)?
+            }
+            "/api/GuildChatRead" => crate::guild_chat::read(&mut db, owner_id, &request)?,
             "/api/GuildOrganize" => {
                 let player: i64 = db
                     .query_row(

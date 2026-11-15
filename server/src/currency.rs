@@ -141,6 +141,53 @@ pub fn build(
             }
             data
         }
+        "/api/LimitBreakItemListFetch" => {
+            crate::rewards::initialize_limit_break_items(db)?;
+            let header = contract
+                .pointer("/fields/header/fields")
+                .and_then(Schema::as_array)
+                .ok_or("missing limit break item header")?;
+            let expected = [
+                "limitBreakItemUniqueId",
+                "ownerUniqueId",
+                "limitBreakItemId",
+                "havingCount",
+            ];
+            if header.len() != expected.len()
+                || !header
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.as_str() == Some(b))
+            {
+                return Err("unsupported limit break item header".into());
+            }
+            let mut statement = db
+                .prepare(
+                    "SELECT id,limit_break_item_id,having_count FROM player_limit_break_items
+                 WHERE player_id=?1 ORDER BY id",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = statement
+                .query_map([player_id], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            let mut data = Vec::new();
+            for row in rows {
+                let (id, item, count) = row.map_err(|e| e.to_string())?;
+                data.push(Value::Array(
+                    [id, player_id, item, count]
+                        .into_iter()
+                        .map(|v| Value::from(v.to_string()))
+                        .collect(),
+                ));
+            }
+            data
+        }
         "/api/PaymentItemBuyRecordFetch" => {
             let mut statement = db
                 .prepare(
@@ -179,7 +226,65 @@ pub fn build(
             }
             data
         }
-        "/api/PaymentItemMarkerFetch" | "/api/UnliquidatedPaymentItemListFetch" => Vec::new(),
+        "/api/UnliquidatedPaymentItemListFetch" => {
+            let header = contract
+                .pointer("/fields/header/fields")
+                .and_then(Schema::as_array)
+                .ok_or("missing settlement header")?;
+            let expected = [
+                "paymentItemSettlementUniqueId",
+                "ownerUniqueId",
+                "paymentItemId",
+                "settlementToken",
+                "paymentItemSettlementState",
+                "orderedTime",
+                "paidTime",
+                "liquidatedTime",
+            ];
+            if header.len() != expected.len()
+                || !header
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.as_str() == Some(b))
+            {
+                return Err("unsupported settlement header".into());
+            }
+            let mut statement = db.prepare(
+                "SELECT settlement_id,payment_item_id,settlement_token,state,created_at,updated_at
+                 FROM dmm_payment_settlements
+                 WHERE player_id=?1 AND state IN (-1,1,2) ORDER BY settlement_id"
+            ).map_err(|e| e.to_string())?;
+            let rows = statement
+                .query_map([player_id], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, i64>(5)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            let mut data = Vec::new();
+            for row in rows {
+                let (id, item, token, state, ordered, updated) = row.map_err(|e| e.to_string())?;
+                // shortcut: paidTime uses updated_at, until a dedicated paid timestamp is stored.
+                let paid = if state == 2 { updated } else { 0 };
+                data.push(Value::Array(vec![
+                    Value::from(id.to_string()),
+                    Value::from(player_id.to_string()),
+                    Value::from(item.to_string()),
+                    Value::from(token.unwrap_or_default()),
+                    Value::from(state.to_string()),
+                    Value::from(ordered.to_string()),
+                    Value::from(paid.to_string()),
+                    Value::from("0"),
+                ]));
+            }
+            data
+        }
+        "/api/PaymentItemMarkerFetch" => Vec::new(),
         _ => return Err("unsupported currency endpoint".into()),
     };
     if let Value::Map(fields) = &mut response {
@@ -202,6 +307,22 @@ pub fn buy_at(
     request_key: &str,
     now: i64,
 ) -> Result<(), String> {
+    initialize_schema(db)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    buy_in_transaction(&tx, player_id, payment_item_id, buy_count, request_key, now)?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+pub fn buy_in_transaction(
+    tx: &rusqlite::Transaction<'_>,
+    player_id: i64,
+    payment_item_id: i64,
+    buy_count: i64,
+    request_key: &str,
+    now: i64,
+) -> Result<(), String> {
     if player_id <= 0
         || payment_item_id <= 0
         || !(1..=MAX_BUY_COUNT).contains(&buy_count)
@@ -212,10 +333,6 @@ pub fn buy_at(
         return Err("invalid local payment purchase".into());
     }
 
-    initialize_schema(db)?;
-    let tx = db
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(|e| e.to_string())?;
     let previous: Option<(i64, i64, String)> = tx
         .query_row(
             "SELECT payment_item_id,buy_count,state
@@ -227,7 +344,6 @@ pub fn buy_at(
         .map_err(|e| e.to_string())?;
     if let Some((old_item, old_count, state)) = previous {
         if old_item == payment_item_id && old_count == buy_count && state == "granted" {
-            tx.commit().map_err(|e| e.to_string())?;
             return Ok(());
         }
         return Err("payment request key was already used".into());
@@ -266,18 +382,10 @@ pub fn buy_at(
     {
         return Err("invalid payment item bonus".into());
     }
-    let (bonus_amount, bonus_state) = match bonus_kind {
-        0 => (0, "none"),
-        13 => (
-            bonus_amount,
-            if bonus_amount == 0 { "none" } else { "granted" },
-        ),
-        _ => (0, "unsupported"),
-    };
-    let extra_reward_state = if passport > 0 || bonus_state == "unsupported" {
-        "unsupported"
+    let extra_reward_state = if passport > 0 || bonus_kind != 0 {
+        "granted"
     } else {
-        bonus_state
+        "none"
     };
     let charged_amount = grant
         .checked_mul(buy_count)
@@ -401,23 +509,64 @@ pub fn buy_at(
         ],
     )
     .map_err(|e| e.to_string())?;
-    if bonus_amount > 0 {
-        let changed = tx
-            .execute(
-                "UPDATE players SET free_stones=free_stones+?1
-                 WHERE id=?2 AND free_stones>=0 AND free_stones<=?3",
-                params![
-                    bonus_amount,
-                    player_id,
-                    i64::MAX
-                        .checked_sub(bonus_amount)
-                        .ok_or("free stone bonus overflow")?
-                ],
-            )
-            .map_err(|e| e.to_string())?;
-        if changed != 1 {
-            return Err("free stone bonus owner not found or balance overflow".into());
+    if passport > 0 {
+        if buy_count != 1 {
+            return Err("multiple Passport purchases are unsupported".into());
         }
+        crate::purchase::initialize_schema(&tx)?;
+        let master = crate::purchase::master_record(&tx, "pam", "passportId", passport)?;
+        let duration = number(&master, "durationDays")?;
+        let spot_group = number(&master, "spotRewardGroupId")?;
+        let game_bonus_group = number(&master, "gameBonusGroupId")?;
+        if game_bonus_group < 0 {
+            return Err("invalid Passport game bonus group".into());
+        }
+        if game_bonus_group > 0
+            && crate::purchase::master_rows_matching(
+                &tx,
+                "pagbm",
+                "gameBonusGroupId",
+                game_bonus_group,
+            )?
+            .is_empty()
+        {
+            return Err("Passport game bonus group not found".into());
+        }
+        let end_time = duration
+            .checked_mul(86_400)
+            .and_then(|seconds| now.checked_add(seconds))
+            .filter(|_| duration > 0)
+            .ok_or("invalid Passport duration")?;
+        tx.execute(
+            "INSERT INTO passport_free_records
+             (player_id,passport_id,duration_days,issue_time,active_start_time,active_end_time,
+              paid_money,daily_reward_granted_days,last_update_time,accumulated_days)
+             VALUES(?1,?2,?3,?4,?4,?5,0,0,?4,0)",
+            params![player_id, passport, duration, now, end_time],
+        )
+        .map_err(|e| e.to_string())?;
+        let passport_record_id = tx.last_insert_rowid();
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS passport_game_bonus_groups(
+                passport_record_id INTEGER PRIMARY KEY REFERENCES passport_free_records(id),
+                game_bonus_group_id INTEGER NOT NULL CHECK(game_bonus_group_id >= 0)
+            )",
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute(
+            "INSERT INTO passport_game_bonus_groups(passport_record_id,game_bonus_group_id)
+             VALUES(?1,?2)",
+            params![passport_record_id, game_bonus_group],
+        )
+        .map_err(|e| e.to_string())?;
+        if spot_group > 0 {
+            grant_passport_rewards(&tx, player_id, spot_group)?;
+        } else if spot_group < 0 {
+            return Err("invalid Passport reward group".into());
+        }
+    }
+    if bonus_kind != 0 {
+        grant_reward(&tx, player_id, bonus_kind, bonus_id, bonus_amount)?;
     }
     tx.execute(
         "INSERT INTO payment_item_buy_records
@@ -446,6 +595,138 @@ pub fn buy_at(
             monthly,
             month_key
         ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn grant_reward(
+    tx: &rusqlite::Transaction<'_>,
+    player_id: i64,
+    kind: i64,
+    id: i64,
+    amount: i64,
+) -> Result<(), String> {
+    if amount <= 0 {
+        return Err("invalid payment reward amount".into());
+    }
+    crate::items::initialize_schema(tx)?;
+    let mut grants = Vec::new();
+    crate::purchase::expand_reward(
+        tx,
+        kind,
+        id,
+        amount,
+        &mut std::collections::HashSet::new(),
+        &mut grants,
+        0,
+    )?;
+    if grants.is_empty() {
+        return Err("empty payment reward".into());
+    }
+    for (kind, id, amount) in grants {
+        crate::purchase::apply_reward(tx, player_id, kind, id, amount)?;
+    }
+    Ok(())
+}
+
+fn grant_passport_rewards(
+    tx: &rusqlite::Transaction<'_>,
+    player_id: i64,
+    group_id: i64,
+) -> Result<(), String> {
+    let rows =
+        crate::purchase::master_rows_matching(tx, "parm", "passportRewardGroupId", group_id)?;
+    if rows.is_empty() {
+        return Err("Passport reward group not found".into());
+    }
+    for row in rows {
+        let kind = number(&row, "rewardKind")?;
+        let id = number(&row, "rewardId")?;
+        let alternative = number(&row, "limitBreakMaxItemKind")?;
+        if alternative != 0 && kind != 1 {
+            return Err("invalid Passport max limit break reward".into());
+        }
+        if alternative != 0
+            && kind == 1
+            && crate::rewards::unit_limit_break_is_max(tx, player_id, id)?
+        {
+            if alternative != 16 {
+                return Err("unsupported Passport max limit break reward".into());
+            }
+            crate::rewards::grant_in_transaction(
+                tx,
+                player_id,
+                &[crate::rewards::Reward {
+                    kind: alternative,
+                    id: number(&row, "limitBreakMaxItemId")?,
+                    amount: number(&row, "limitBreakMaxItemAmount")?,
+                }],
+            )?;
+        } else {
+            grant_reward(tx, player_id, kind, id, number(&row, "rewardAmount")?)?;
+        }
+    }
+    Ok(())
+}
+
+/// Claims one daily Passport reward for a UTC calendar day; repeated requests are idempotent.
+pub fn claim_passport_daily_at(
+    db: &mut Connection,
+    player_id: i64,
+    passport_unique_id: i64,
+    now: i64,
+) -> Result<(), String> {
+    if player_id <= 0 || passport_unique_id <= 0 || now < 0 {
+        return Err("invalid Passport daily claim".into());
+    }
+    crate::purchase::initialize_schema(db)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS passport_daily_claims(
+            passport_unique_id INTEGER NOT NULL REFERENCES passport_free_records(id),
+            day_key INTEGER NOT NULL,
+            PRIMARY KEY(passport_unique_id,day_key)
+        )",
+    )
+    .map_err(|e| e.to_string())?;
+    let (passport_id, start, end, granted_days, duration): (i64,i64,i64,i64,i64) = tx.query_row(
+        "SELECT passport_id,active_start_time,active_end_time,daily_reward_granted_days,duration_days
+         FROM passport_free_records WHERE id=?1 AND player_id=?2",
+        params![passport_unique_id,player_id],
+        |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+    ).map_err(|e| e.to_string())?;
+    if now < start || now >= end {
+        return Err("Passport is outside active period".into());
+    }
+    let day = now.div_euclid(86_400);
+    let exists: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM passport_daily_claims WHERE passport_unique_id=?1 AND day_key=?2)",
+        params![passport_unique_id,day], |row| row.get(0),
+    ).map_err(|e| e.to_string())?;
+    if exists {
+        return tx.commit().map_err(|e| e.to_string());
+    }
+    if granted_days >= duration {
+        return Err("Passport daily rewards exhausted".into());
+    }
+    let master = crate::purchase::master_record(&tx, "pam", "passportId", passport_id)?;
+    let group = number(&master, "dailyRewardGroupId")?;
+    if group <= 0 {
+        return Err("Passport daily reward group not found".into());
+    }
+    grant_passport_rewards(&tx, player_id, group)?;
+    tx.execute(
+        "INSERT INTO passport_daily_claims(passport_unique_id,day_key) VALUES(?1,?2)",
+        params![passport_unique_id, day],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.execute(
+        "UPDATE passport_free_records SET daily_reward_granted_days=daily_reward_granted_days+1,
+         last_update_time=?1 WHERE id=?2 AND player_id=?3",
+        params![now, passport_unique_id, player_id],
     )
     .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())

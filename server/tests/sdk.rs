@@ -4,7 +4,12 @@ use serde_json::json;
 
 #[test]
 fn creates_local_identity_and_session_without_recorded_responses() {
-    let sdk = Sdk::new(Connection::open_in_memory().unwrap()).unwrap();
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY); INSERT INTO players VALUES(1);",
+    )
+    .unwrap();
+    let sdk = Sdk::new(db).unwrap();
     let config = sdk
         .command(&json!({"command":"Config.Get","params":{}}))
         .unwrap();
@@ -30,8 +35,18 @@ fn creates_local_identity_and_session_without_recorded_responses() {
 
 #[test]
 fn rejects_other_users_and_persists_identity_and_sessions() {
-    let path = std::env::temp_dir().join(format!("sdk-test-{}.sqlite", uuid::Uuid::new_v4()));
-    let sdk = Sdk::new(Connection::open(&path).unwrap()).unwrap();
+    use rusqlite::OpenFlags;
+    let uri = format!("file:{}?mode=memory&cache=shared", uuid::Uuid::new_v4());
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let anchor = Connection::open_with_flags(&uri, flags).unwrap();
+    anchor
+        .execute_batch(
+            "CREATE TABLE players(id INTEGER PRIMARY KEY); INSERT INTO players VALUES(1);",
+        )
+        .unwrap();
+    let sdk = Sdk::new(Connection::open_with_flags(&uri, flags).unwrap()).unwrap();
     let user = sdk.command(&json!({"command":"User.Check"})).unwrap();
     let id = user["result"]["user_id"].as_str().unwrap();
     assert!(sdk.issue_session(&json!({"user_id":"other"})).is_err());
@@ -40,13 +55,10 @@ fn rejects_other_users_and_persists_identity_and_sessions() {
     assert_ne!(first["body"]["unique_id"], second["body"]["unique_id"]);
     assert_ne!(first["body"]["secure_id"], second["body"]["secure_id"]);
     drop(sdk);
-    let db = Connection::open(&path).unwrap();
-    let count: i64 = db
+    let count: i64 = anchor
         .query_row("SELECT count(*) FROM sdk_sessions", [], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 2);
-    let sdk = Sdk::new(db).unwrap();
+    let sdk = Sdk::new(Connection::open_with_flags(&uri, flags).unwrap()).unwrap();
     assert_eq!(user, sdk.command(&json!({"command":"User.Check"})).unwrap());
-    drop(sdk);
-    std::fs::remove_file(path).unwrap();
 }

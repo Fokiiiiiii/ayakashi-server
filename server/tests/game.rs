@@ -2965,3 +2965,1220 @@ fn tower_entry_and_season_progress_are_owner_scoped_and_other_fetches_fall_back(
         assert!(response["datas"].as_array().unwrap().is_empty(), "{path}");
     }
 }
+
+#[test]
+fn score_fights_team_api_validates_quest_units_and_owner() {
+    use rusqlite::OpenFlags;
+    let uri = "file:score_fights_team_api_scope?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+             cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         CREATE TABLE units(id INTEGER PRIMARY KEY,player_id INTEGER NOT NULL,unit_id INTEGER NOT NULL,level INTEGER NOT NULL);
+         CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB NOT NULL,version_code INTEGER NOT NULL);
+         INSERT INTO players VALUES(1,'one','score-sig-1',zeroblob(48),'score-session-1',10,20),
+                                   (2,'two','score-sig-2',zeroblob(48),'score-session-2',30,40);
+         INSERT INTO units VALUES(100,1,1001,1),(101,1,1002,1),(200,2,2001,1);"
+    ).unwrap();
+    store_master_cache(
+        &db,
+        "scfbm",
+        1,
+        &["battleId", "questId"],
+        &[&["1231", "123"], &["1232", "123"], &["4561", "456"]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    let call = |signature: &str,
+                session: &str,
+                quest: Value,
+                battles: Vec<i64>,
+                units: Vec<i64>|
+     -> Result<Value, String> {
+        let mut map = vec![
+            (Value::from("loginSessionToken"), Value::from(session)),
+            (Value::from("questId"), quest),
+            (
+                Value::from("battleIds"),
+                Value::Array(battles.iter().copied().map(Value::from).collect()),
+            ),
+            (
+                Value::from("unitUniqueIdsSet"),
+                Value::Array(
+                    units
+                        .iter()
+                        .map(|id| {
+                            Value::Array(
+                                [*id, 0, 0, 0, 0, 0].into_iter().map(Value::from).collect(),
+                            )
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                Value::from("scoreKeeps"),
+                Value::Array(battles.iter().map(|_| Value::Boolean(true)).collect()),
+            ),
+            (
+                Value::from("scoreLoads"),
+                Value::Array(battles.iter().map(|_| Value::Boolean(false)).collect()),
+            ),
+        ];
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &Value::Map(std::mem::take(&mut map))).unwrap();
+        let response =
+            game.dispatch_guest("/api/ScoreFightsTeamPartyOrganize", &bytes, signature)?;
+        let (cipher, _) = game.credentials(signature)?;
+        let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+    };
+    assert_eq!(
+        call(
+            "score-sig-1",
+            "score-session-1",
+            Value::from(123),
+            vec![1231],
+            vec![100]
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    assert_eq!(
+        call(
+            "score-sig-2",
+            "score-session-2",
+            Value::from(123),
+            vec![1231],
+            vec![200]
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    assert!(call(
+        "score-sig-1",
+        "score-session-1",
+        Value::from(123),
+        vec![1231],
+        vec![200]
+    )
+    .is_err());
+    assert!(call(
+        "score-sig-1",
+        "score-session-1",
+        Value::from(123),
+        vec![1231, 1232],
+        vec![101, 999]
+    )
+    .is_err());
+    assert!(call(
+        "score-sig-1",
+        "score-session-1",
+        Value::from(456),
+        vec![1231],
+        vec![101]
+    )
+    .is_err());
+    assert!(call(
+        "score-sig-1",
+        "score-session-1",
+        Value::Nil,
+        vec![1231],
+        vec![101]
+    )
+    .is_err());
+    assert!(call(
+        "score-sig-1",
+        "score-session-2",
+        Value::from(123),
+        vec![1231],
+        vec![101]
+    )
+    .is_err());
+    let rows: Vec<(i64,i64,i64,i64,bool,bool)>=inspect
+        .prepare("SELECT owner_unique_id,quest_id,battle_id,unit_unique_id1,score_keep,score_load FROM score_fights_team_progress_records ORDER BY owner_unique_id")
+        .unwrap().query_map([],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)))
+        .unwrap().collect::<rusqlite::Result<_>>().unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (1, 123, 1231, 100, true, false),
+            (2, 123, 1231, 200, true, false)
+        ]
+    );
+}
+
+#[test]
+fn guild_chat_apis_round_trip_and_isolate_owners_and_guilds() {
+    use rusqlite::OpenFlags;
+    let uri = "file:guild_chat_api_scope?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+             cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         CREATE TABLE guild_memberships(owner_id INTEGER PRIMARY KEY,guild_id INTEGER NOT NULL);
+         INSERT INTO players VALUES
+             (1,'one','chat-sig-1',zeroblob(48),'chat-session-1',10,20),
+             (2,'two','chat-sig-2',zeroblob(48),'chat-session-2',30,40),
+             (3,'three','chat-sig-3',zeroblob(48),'chat-session-3',50,60);
+         INSERT INTO guild_memberships VALUES(1,10),(2,10),(3,20);",
+    ).unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    let call = |path: &str,
+                player: i64,
+                session: &str,
+                fields: Vec<(&str, Value)>|
+     -> Result<Value, String> {
+        let signature = format!("chat-sig-{player}");
+        let mut values = vec![(Value::from("loginSessionToken"), Value::from(session))];
+        values.extend(
+            fields
+                .into_iter()
+                .map(|(key, value)| (Value::from(key), value)),
+        );
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &Value::Map(values)).unwrap();
+        let response = game.dispatch_guest(path, &bytes, &signature)?;
+        let (cipher, _) = game.credentials(&signature)?;
+        let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+    };
+    let request = |token: &str| vec![("chatSessionToken", Value::from(token))];
+    assert_eq!(
+        call("/api/ChatSessionFetch", 1, "chat-session-1", vec![]).unwrap()["started"].as_bool(),
+        Some(false)
+    );
+    let start1 = call("/api/GuildChatStart", 1, "chat-session-1", vec![]).unwrap();
+    let token1 = start1["chatSessionToken"].as_str().unwrap().to_owned();
+    let start2 = call("/api/GuildChatStart", 2, "chat-session-2", vec![]).unwrap();
+    let token2 = start2["chatSessionToken"].as_str().unwrap().to_owned();
+    let start3 = call("/api/GuildChatStart", 3, "chat-session-3", vec![]).unwrap();
+    let token3 = start3["chatSessionToken"].as_str().unwrap().to_owned();
+
+    let active = call("/api/ChatSessionFetch", 1, "chat-session-1", vec![]).unwrap();
+    assert_eq!(active["started"].as_bool(), Some(true));
+    assert_eq!(active["data"]["ownerUniqueId"].as_i64(), Some(1));
+    assert_eq!(active["data"]["guildUniqueId"].as_i64(), Some(10));
+    assert_eq!(
+        active["data"]["chatSessionToken"].as_str(),
+        Some(token1.as_str())
+    );
+    assert!(call("/api/GuildChatStart", 1, "chat-session-2", vec![]).is_err());
+
+    let comment = |token: &str, number: i64, text: &str| {
+        vec![
+            ("chatSessionToken", Value::from(token)),
+            ("sessionSpeechNumber", Value::from(number)),
+            ("comment", Value::from(text)),
+        ]
+    };
+    assert!(call(
+        "/api/GuildChatCommentPost",
+        2,
+        "chat-session-2",
+        comment(&token1, 1, "forged")
+    )
+    .is_err());
+    call(
+        "/api/GuildChatCommentPost",
+        1,
+        "chat-session-1",
+        comment(&token1, 1, "hello"),
+    )
+    .unwrap();
+    call(
+        "/api/GuildChatStampPost",
+        1,
+        "chat-session-1",
+        vec![
+            ("chatSessionToken", Value::from(token1.as_str())),
+            ("sessionSpeechNumber", Value::from(2)),
+            ("chatStampId", Value::from(7)),
+        ],
+    )
+    .unwrap();
+    call(
+        "/api/GuildChatCommentPost",
+        2,
+        "chat-session-2",
+        comment(&token2, 1, "reply"),
+    )
+    .unwrap();
+    call(
+        "/api/GuildChatCommentPost",
+        3,
+        "chat-session-3",
+        comment(&token3, 1, "other guild"),
+    )
+    .unwrap();
+    let first = call(
+        "/api/GuildChatMessageListFetch",
+        2,
+        "chat-session-2",
+        vec![],
+    )
+    .unwrap();
+    assert_eq!(
+        first["header"],
+        Value::Array(
+            [
+                "chatMessageUniqueId",
+                "originOwnerUniqueId",
+                "chatTargetUniqueId",
+                "comment",
+                "chatStampId",
+                "sentTime"
+            ]
+            .into_iter()
+            .map(Value::from)
+            .collect()
+        )
+    );
+    let rows = first["datas"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0][3].as_str(), Some("hello"));
+    assert_eq!(rows[1][4].as_i64(), Some(7));
+    assert_eq!(rows[2][3].as_str(), Some("reply"));
+    let foreign = call(
+        "/api/GuildChatMessageListFetch",
+        3,
+        "chat-session-3",
+        vec![],
+    )
+    .unwrap();
+    assert_eq!(foreign["datas"].as_array().unwrap().len(), 1);
+    assert_eq!(foreign["datas"][0][3].as_str(), Some("other guild"));
+
+    let id = rows[0][0].as_i64().unwrap();
+    call(
+        "/api/GuildChatMessageDelete",
+        2,
+        "chat-session-2",
+        vec![
+            ("chatSessionToken", Value::from(token2.as_str())),
+            ("chatMessageUniqueId", Value::from(id)),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        call(
+            "/api/GuildChatMessageListFetch",
+            1,
+            "chat-session-1",
+            vec![]
+        )
+        .unwrap()["datas"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    call(
+        "/api/GuildChatMessageDelete",
+        1,
+        "chat-session-1",
+        vec![
+            ("chatSessionToken", Value::from(token1.as_str())),
+            ("chatMessageUniqueId", Value::from(id)),
+        ],
+    )
+    .unwrap();
+    call("/api/GuildChatRead", 2, "chat-session-2", request(&token2)).unwrap();
+    let read: i64 = inspect
+        .query_row(
+            "SELECT last_message_id FROM guild_chat_reads WHERE owner_id=2 AND guild_id=10",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(read, rows[2][0].as_i64().unwrap());
+    assert!(call(
+        "/api/GuildChatFinish",
+        2,
+        "chat-session-2",
+        request(&token1)
+    )
+    .is_err());
+    call(
+        "/api/GuildChatFinish",
+        1,
+        "chat-session-1",
+        request(&token1),
+    )
+    .unwrap();
+    assert_eq!(
+        call("/api/ChatSessionFetch", 1, "chat-session-1", vec![]).unwrap()["started"].as_bool(),
+        Some(false)
+    );
+    assert_eq!(
+        call("/api/ChatSessionFetch", 2, "chat-session-2", vec![]).unwrap()["started"].as_bool(),
+        Some(true)
+    );
+    assert!(call(
+        "/api/GuildChatCommentPost",
+        1,
+        "chat-session-1",
+        comment(&token1, 3, "after finish")
+    )
+    .is_err());
+}
+
+#[test]
+fn raid_relief_request_api_checks_owner_kind_and_boss_state() {
+    use rusqlite::{params, OpenFlags};
+    let uri = "file:raid_relief_request_api_scope?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+            cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         INSERT INTO players VALUES
+            (1,'one','relief-sig-1',zeroblob(48),'relief-session-1',10,20),
+            (2,'two','relief-sig-2',zeroblob(48),'relief-session-2',30,40);"
+    ).unwrap();
+    ayakashi_re::raid_boss::ensure_schema(&db).unwrap();
+    for (id, owner, kind, escape) in [
+        ("relief-one", 1, "1", 4102444800_i64),
+        ("relief-two", 2, "1", 4102444800),
+        ("relief-expired", 1, "1", 1),
+    ] {
+        db.execute(
+            "INSERT INTO raid_quest_bosses(
+                raid_quest_boss_unique_id,owner_unique_id,raid_quest_kind,raid_quest_boss_id,
+                raid_quest_difficulty,raid_quest_boss_state,appearance_number,appearance_time,
+                remaining_hp,escape_time,damage_log_binary,appeared_raid_event_story_id,
+                appeared_guild_battle_boss_id,guild_battle_id,lap_number,turn_number,reward_receive_log_binary
+             ) VALUES(?1,?2,?3,10501,1,1,CASE WHEN ?1='relief-expired' THEN 2 ELSE 1 END,0,100,?4,?5,0,0,0,0,0,?5)",
+            params![id,owner,kind,escape,vec![0x90u8]],
+        ).unwrap();
+    }
+    ayakashi_re::raid_boss::ensure_schema(&db).unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    let client_id = |id: &str| -> i64 {
+        inspect
+            .query_row(
+                "SELECT client_id FROM raid_boss_client_state WHERE legacy_id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let call =
+        |signature: &str, session: &str, kind: Value, boss: Value| -> Result<Value, String> {
+            let request = Value::Map(vec![
+                (Value::from("loginSessionToken"), Value::from(session)),
+                (Value::from("raidQuestKind"), kind),
+                (Value::from("raidQuestBossUniqueId"), boss),
+            ]);
+            let mut bytes = Vec::new();
+            write_value(&mut bytes, &request).unwrap();
+            let response = game.dispatch_guest("/api/RaidQuestReliefRequest", &bytes, signature)?;
+            let (cipher, _) = game.credentials(signature)?;
+            let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+            read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+        };
+    let first = client_id("relief-one");
+    let second = client_id("relief-two");
+    let expired = client_id("relief-expired");
+    assert!(call(
+        "relief-sig-2",
+        "relief-session-2",
+        Value::from(1),
+        Value::from(first)
+    )
+    .is_err());
+    assert!(call(
+        "relief-sig-1",
+        "relief-session-1",
+        Value::from(2),
+        Value::from(first)
+    )
+    .is_err());
+    assert!(call(
+        "relief-sig-1",
+        "relief-session-1",
+        Value::from(1),
+        Value::from(expired)
+    )
+    .is_err());
+    assert!(call(
+        "relief-sig-1",
+        "relief-session-1",
+        Value::from(0),
+        Value::from(first)
+    )
+    .is_err());
+    assert!(call(
+        "relief-sig-1",
+        "relief-session-2",
+        Value::from(1),
+        Value::from(first)
+    )
+    .is_err());
+    assert_eq!(
+        call(
+            "relief-sig-1",
+            "relief-session-1",
+            Value::from(1),
+            Value::from(first)
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    assert_eq!(
+        call(
+            "relief-sig-2",
+            "relief-session-2",
+            Value::from(1),
+            Value::from(second)
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    let counts: Vec<(String,i64,i64)> = inspect.prepare(
+        "SELECT raid_quest_boss_unique_id,relief_request_count,last_relief_request_time FROM raid_quest_bosses ORDER BY raid_quest_boss_unique_id"
+    ).unwrap().query_map([],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))
+        .unwrap().collect::<rusqlite::Result<_>>().unwrap();
+    assert_eq!(counts[0], ("relief-expired".to_owned(), 0, 0));
+    assert_eq!(counts[1].1, 1);
+    assert_eq!(counts[2].1, 1);
+    assert!(counts[1].2 > 0 && counts[2].2 > 0);
+}
+
+#[test]
+fn payment_inventory_fetches_use_authenticated_owner() {
+    use rusqlite::OpenFlags;
+    let uri = "file:payment_inventory_api_scope?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+          cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         INSERT INTO players VALUES
+          (1,'one','pay-sig-1',zeroblob(48),'pay-session-1',10,20),
+          (2,'two','pay-sig-2',zeroblob(48),'pay-session-2',30,40);"
+    ).unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    inspect.execute_batch(
+        "INSERT INTO charged_payment_stones(player_id,payment_item_id,issue_count,remaining_count,issue_time)
+          VALUES(1,901,5,5,100),(2,902,7,7,200);
+         INSERT INTO payment_item_buy_records(player_id,payment_item_id,bought_count,last_buy_time,
+           daily_bought_count,daily_key,weekly_bought_count,weekly_key,monthly_bought_count,monthly_key)
+          VALUES(1,901,1,100,1,0,1,0,1,0),(2,902,2,200,2,0,2,0,2,0);"
+    ).unwrap();
+    let call = |path: &str, signature: &str, session: &str| -> Result<Value, String> {
+        let request = Value::Map(vec![(
+            Value::from("loginSessionToken"),
+            Value::from(session),
+        )]);
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &request).unwrap();
+        let response = game.dispatch_guest(path, &bytes, signature)?;
+        let (cipher, _) = game.credentials(signature)?;
+        let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+    };
+    for path in [
+        "/api/ChargedPaymentStoneListFetch",
+        "/api/PaymentItemBuyRecordFetch",
+    ] {
+        let first = call(path, "pay-sig-1", "pay-session-1").unwrap();
+        let second = call(path, "pay-sig-2", "pay-session-2").unwrap();
+        assert_eq!(first["datas"].as_array().unwrap().len(), 1);
+        assert_eq!(second["datas"].as_array().unwrap().len(), 1);
+        assert_eq!(first["datas"][0][1].as_str(), Some("1"));
+        assert_eq!(first["datas"][0][2].as_str(), Some("901"));
+        assert_eq!(second["datas"][0][1].as_str(), Some("2"));
+        assert_eq!(second["datas"][0][2].as_str(), Some("902"));
+        assert!(call(path, "pay-sig-1", "pay-session-2").is_err());
+    }
+}
+
+#[test]
+fn payment_settlement_apply_api_claims_an_issued_order_once() {
+    use rusqlite::OpenFlags;
+    let uri = "file:payment_settlement_apply_api_scope?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+          cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB NOT NULL,version_code INTEGER NOT NULL);
+         INSERT INTO players VALUES
+          (1,'one','apply-sig-1',zeroblob(48),'apply-session-1',10,20),
+          (2,'two','apply-sig-2',zeroblob(48),'apply-session-2',30,40);"
+    ).unwrap();
+    store_master_cache(
+        &db,
+        "paim",
+        1,
+        &["paymentItemId", "money"],
+        &[&["900", "120"]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    inspect
+        .execute(
+            "INSERT INTO local_dmm_orders(payment_id,payment_item_id,price,status)
+         VALUES('sdk-order',900,120,'issued')",
+            [],
+        )
+        .unwrap();
+    inspect
+        .execute(
+            "INSERT INTO local_dmm_order_issuers VALUES('sdk-order',1)",
+            [],
+        )
+        .unwrap();
+    let call =
+        |signature: &str, session: &str, item_id: i64, receipt: Value| -> Result<Value, String> {
+            let request = Value::Map(vec![
+                (Value::from("loginSessionToken"), Value::from(session)),
+                (Value::from("paymentItemId"), Value::from(item_id)),
+                (Value::from("receipt"), receipt),
+            ]);
+            let mut bytes = Vec::new();
+            write_value(&mut bytes, &request).unwrap();
+            let response =
+                game.dispatch_guest("/api/PaymentItemSettlementApply", &bytes, signature)?;
+            let (cipher, _) = game.credentials(signature)?;
+            let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+            read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+        };
+    let receipt = Value::from(r#"{"paymentId":"sdk-order","price":120}"#);
+    assert!(call("apply-sig-2", "apply-session-2", 900, receipt.clone()).is_err());
+    let unchanged: (Option<i64>, String) = inspect
+        .query_row(
+            "SELECT owner_id,status FROM local_dmm_orders WHERE payment_id='sdk-order'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(unchanged, (None, "issued".into()));
+    inspect
+        .execute(
+            "INSERT INTO local_dmm_orders VALUES('legacy-order',900,120,NULL,'issued')",
+            [],
+        )
+        .unwrap();
+    assert!(call(
+        "apply-sig-1",
+        "apply-session-1",
+        900,
+        Value::from(r#"{"paymentId":"legacy-order","price":120}"#)
+    )
+    .is_err());
+    let legacy: (Option<i64>, String) = inspect
+        .query_row(
+            "SELECT owner_id,status FROM local_dmm_orders WHERE payment_id='legacy-order'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(legacy, (None, "issued".into()));
+    assert!(call("apply-sig-1", "apply-session-2", 900, receipt.clone()).is_err());
+    assert!(call("apply-sig-1", "apply-session-1", 900, Value::from(1)).is_err());
+    assert!(call("apply-sig-1", "apply-session-1", 901, receipt.clone()).is_err());
+    assert!(call(
+        "apply-sig-1",
+        "apply-session-1",
+        900,
+        Value::from(r#"{"paymentId":"sdk-order","price":121}"#)
+    )
+    .is_err());
+    assert_eq!(
+        call("apply-sig-1", "apply-session-1", 900, receipt.clone()).unwrap(),
+        Value::Map(Vec::new())
+    );
+    assert_eq!(
+        call("apply-sig-1", "apply-session-1", 900, receipt.clone()).unwrap(),
+        Value::Map(Vec::new())
+    );
+    assert!(call("apply-sig-2", "apply-session-2", 900, receipt).is_err());
+
+    let records: Vec<(i64,i64,i64)> = inspect.prepare(
+        "SELECT player_id,payment_item_id,state FROM dmm_payment_settlements ORDER BY player_id"
+    ).unwrap().query_map([],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).unwrap()
+        .collect::<rusqlite::Result<_>>().unwrap();
+    assert_eq!(records, vec![(1, 900, 1)]);
+    let order: (Option<i64>, String) = inspect
+        .query_row(
+            "SELECT owner_id,status FROM local_dmm_orders WHERE payment_id='sdk-order'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(order, (Some(1), "claimed".into()));
+    let balances: Vec<i64> = inspect
+        .prepare("SELECT free_stones FROM players ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(balances, vec![10, 30]);
+}
+
+#[test]
+fn payment_decide_refer_and_liquidate_are_owner_scoped_and_atomic() {
+    use rusqlite::OpenFlags;
+    let uri = "file:payment_flow_api_atomic?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+         cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB NOT NULL,version_code INTEGER NOT NULL);
+         INSERT INTO players VALUES(1,'one','flow-1',zeroblob(48),'session-1',10,20),
+         (2,'two','flow-2',zeroblob(48),'session-2',10,20);"
+    ).unwrap();
+    store_master_cache(
+        &db,
+        "paim",
+        1,
+        &[
+            "paymentItemId",
+            "money",
+            "grantChargedPaymentStoneCount",
+            "grantPassportId",
+            "bonusRewardKind",
+            "bonusRewardId",
+            "bonusRewardAmount",
+            "buyableCondition",
+            "buyableCycleKind",
+            "buyableLimitCount",
+            "buyableTermKind",
+            "buyableTermValue1",
+            "buyableTermValue2",
+            "limitedTimeShopConditionId",
+        ],
+        &[&[
+            "900",
+            "120",
+            "5",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "-1",
+            "1",
+            "0",
+            "9999999999",
+            "0",
+        ]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    inspect
+        .execute(
+            "INSERT INTO local_dmm_orders VALUES('flow-order',900,120,NULL,'issued')",
+            [],
+        )
+        .unwrap();
+    inspect
+        .execute(
+            "INSERT INTO local_dmm_order_issuers VALUES('flow-order',1)",
+            [],
+        )
+        .unwrap();
+    let call = |path: &str, owner: i64, mut fields: Vec<(Value, Value)>| -> Result<Value, String> {
+        fields.push((
+            Value::from("loginSessionToken"),
+            Value::from(format!("session-{owner}")),
+        ));
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &Value::Map(fields)).unwrap();
+        let signature = format!("flow-{owner}");
+        let response = game.dispatch_guest(path, &bytes, &signature)?;
+        let (cipher, _) = game.credentials(&signature)?;
+        let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+    };
+    let apply = vec![
+        (Value::from("paymentItemId"), Value::from(900)),
+        (
+            Value::from("receipt"),
+            Value::from(r#"{"paymentId":"flow-order","price":120}"#),
+        ),
+    ];
+    call("/api/PaymentItemSettlementApply", 1, apply).unwrap();
+    let id: i64 = inspect
+        .query_row(
+            "SELECT settlement_id FROM dmm_payment_settlements",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let list = call("/api/UnliquidatedPaymentItemListFetch", 1, vec![]).unwrap();
+    let row = list["datas"][0].as_array().unwrap();
+    assert_eq!(row.len(), 8);
+    assert_eq!(row[0].as_str(), Some(id.to_string().as_str()));
+    assert_eq!(row[1].as_str(), Some("1"));
+    assert_eq!(row[2].as_str(), Some("900"));
+    assert_eq!(row[3].as_str(), Some(""));
+    assert_eq!(row[4].as_str(), Some("1"));
+    assert_eq!(row[6].as_str(), Some("0"));
+    assert_eq!(row[7].as_str(), Some("0"));
+    assert!(
+        call("/api/UnliquidatedPaymentItemListFetch", 2, vec![]).unwrap()["datas"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let decide = vec![
+        (
+            Value::from("paymentItemSettlementUniqueId"),
+            Value::from(id),
+        ),
+        (Value::from("dmmPaymentStatus"), Value::from(2)),
+        (Value::from("settlementToken"), Value::from("flow-token")),
+    ];
+    let liquidate = vec![(
+        Value::from("paymentItemSettlementUniqueId"),
+        Value::from(id),
+    )];
+    assert!(call("/api/PaymentItemPaidDecide", 1, decide.clone()).is_err());
+    assert!(call("/api/PaymentItemLiquidate", 1, liquidate.clone()).is_err());
+    inspect
+        .execute(
+            "INSERT INTO local_dmm_orders VALUES('other-order',900,120,1,'completed')",
+            [],
+        )
+        .unwrap();
+    assert!(call("/api/PaymentItemPaidDecide", 1, decide.clone()).is_err());
+    inspect
+        .execute(
+            "UPDATE local_dmm_orders SET status='completed' WHERE payment_id='flow-order'",
+            [],
+        )
+        .unwrap();
+    assert!(call("/api/PaymentItemPaidDecide", 2, decide.clone()).is_err());
+    call("/api/PaymentItemPaidDecide", 1, decide.clone()).unwrap();
+    call("/api/PaymentItemPaidDecide", 1, decide).unwrap();
+    let state = call(
+        "/api/PaymentItemSettlementStateRefer",
+        1,
+        vec![(Value::from("settlementToken"), Value::from("flow-token"))],
+    )
+    .unwrap();
+    assert_eq!(state["state"].as_i64(), Some(2));
+    let list = call("/api/UnliquidatedPaymentItemListFetch", 1, vec![]).unwrap();
+    let row = list["datas"][0].as_array().unwrap();
+    assert_eq!(row[3].as_str(), Some("flow-token"));
+    assert_eq!(row[4].as_str(), Some("2"));
+    assert!(row[6].as_str().unwrap().parse::<i64>().unwrap() > 0);
+    assert!(call(
+        "/api/PaymentItemSettlementStateRefer",
+        2,
+        vec![(Value::from("settlementToken"), Value::from("flow-token"))]
+    )
+    .is_err());
+    assert!(call("/api/PaymentItemLiquidate", 2, liquidate.clone()).is_err());
+    inspect.execute_batch("CREATE TRIGGER fail_flow BEFORE UPDATE OF state ON dmm_payment_settlements WHEN NEW.state=3 BEGIN SELECT RAISE(ABORT,'forced'); END;").unwrap();
+    assert!(call("/api/PaymentItemLiquidate", 1, liquidate.clone()).is_err());
+    let count: i64 = inspect
+        .query_row("SELECT count(*) FROM charged_payment_stones", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(count, 0);
+    inspect.execute_batch("DROP TRIGGER fail_flow").unwrap();
+    let result = call("/api/PaymentItemLiquidate", 1, liquidate.clone()).unwrap();
+    assert_eq!(result["chargedPaymentStoneCount"].as_i64(), Some(5));
+    assert_eq!(result["passportId"].as_i64(), Some(0));
+    assert_eq!(result["bonus"]["rewardKind"].as_i64(), Some(0));
+    assert_eq!(result["bonus"]["rewardId"].as_i64(), Some(0));
+    assert_eq!(result["bonus"]["rewardAmount"].as_i64(), Some(0));
+    assert_eq!(result["bonus"]["rewardStatus"].as_i64(), Some(0));
+    assert_eq!(
+        result,
+        call("/api/PaymentItemLiquidate", 1, liquidate).unwrap()
+    );
+    let count: i64 = inspect
+        .query_row("SELECT count(*) FROM charged_payment_stones", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(count, 1);
+    let state = call(
+        "/api/PaymentItemSettlementStateRefer",
+        1,
+        vec![(Value::from("settlementToken"), Value::from("flow-token"))],
+    )
+    .unwrap();
+    assert_eq!(state["state"].as_i64(), Some(3));
+    assert!(
+        call("/api/UnliquidatedPaymentItemListFetch", 1, vec![]).unwrap()["datas"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[allow(dead_code)]
+mod payment_sdk_test_adapter {
+    include!("../src/bin/sdk-server.rs");
+
+    pub struct TestSdk(Arc<SdkState>);
+
+    impl TestSdk {
+        pub fn new(database: Connection) -> Self {
+            Self(Arc::new(SdkState {
+                sdk: Sdk::new(Connection::open_in_memory().unwrap()).unwrap(),
+                client: reqwest::Client::new(),
+                database: Arc::new(Mutex::new(database)),
+            }))
+        }
+
+        pub async fn issue(&self) -> String {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-local-original-host", "osapi.dmm.com".parse().unwrap());
+            headers.insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+            let response = handle(
+                State(self.0.clone()), Method::POST,
+                OriginalUri(axum::http::Uri::from_static(DMM_PAYMENT_PATH)),
+                headers,
+                Bytes::from_static(br#"{"paymentItems":[{"itemId":"integration-product","quantity":1,"unitPrice":120}]}"#),
+            ).await;
+            assert_eq!(response.status(), StatusCode::CREATED);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: Value = serde_json::from_slice(&body).unwrap();
+            json["entry"]["paymentId"].as_str().unwrap().to_owned()
+        }
+
+        pub async fn callback(&self, method: Method, payment_id: &str) -> StatusCode {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-local-original-host", "game.ayarabu.com".parse().unwrap());
+            let uri = format!("{DMM_CALLBACK_PATH}?paymentId={payment_id}")
+                .parse()
+                .unwrap();
+            handle(
+                State(self.0.clone()),
+                method,
+                OriginalUri(uri),
+                headers,
+                Bytes::new(),
+            )
+            .await
+            .status()
+        }
+    }
+}
+
+#[tokio::test]
+async fn sdk_issue_claim_callback_paid_and_liquidate_share_one_order() {
+    use axum::http::{Method, StatusCode};
+    use rusqlite::OpenFlags;
+    let uri = "file:sdk_game_capability_integration?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+         cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB NOT NULL,version_code INTEGER NOT NULL);
+         INSERT INTO players VALUES(1,'one','cap-1',zeroblob(48),'cap-session-1',10,20);"
+    ).unwrap();
+    store_master_cache(
+        &db,
+        "paim",
+        1,
+        &[
+            "paymentItemId",
+            "money",
+            "dmmReleaseProductId",
+            "grantChargedPaymentStoneCount",
+            "grantPassportId",
+            "bonusRewardKind",
+            "bonusRewardId",
+            "bonusRewardAmount",
+            "buyableCondition",
+            "buyableCycleKind",
+            "buyableLimitCount",
+            "buyableTermKind",
+            "buyableTermValue1",
+            "buyableTermValue2",
+            "limitedTimeShopConditionId",
+        ],
+        &[&[
+            "900",
+            "120",
+            "integration-product",
+            "5",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "0",
+            "-1",
+            "1",
+            "0",
+            "9999999999",
+            "0",
+        ]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let sdk =
+        payment_sdk_test_adapter::TestSdk::new(Connection::open_with_flags(uri, flags).unwrap());
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    let call = |path: &str, owner: i64, mut fields: Vec<(Value, Value)>| -> Result<Value, String> {
+        fields.push((
+            Value::from("loginSessionToken"),
+            Value::from(format!("cap-session-{owner}")),
+        ));
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &Value::Map(fields)).unwrap();
+        let signature = format!("cap-{owner}");
+        let response = game.dispatch_guest(path, &bytes, &signature)?;
+        let (cipher, _) = game.credentials(&signature)?;
+        let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+    };
+    let payment_id = sdk.issue().await;
+    let issuer: i64 = inspect
+        .query_row(
+            "SELECT owner_id FROM local_dmm_order_issuers WHERE payment_id=?1",
+            [&payment_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(issuer, 1);
+    inspect
+        .execute(
+            "INSERT INTO players VALUES(2,'two','cap-2',zeroblob(48),'cap-session-2',10,20)",
+            [],
+        )
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&payment_id).unwrap();
+    assert_eq!(uuid.get_version_num(), 4);
+    let apply = vec![
+        (Value::from("paymentItemId"), Value::from(900)),
+        (
+            Value::from("receipt"),
+            Value::from(format!(r#"{{"paymentId":"{payment_id}","price":120}}"#)),
+        ),
+    ];
+    assert!(call("/api/PaymentItemSettlementApply", 2, apply.clone()).is_err());
+    let order: (Option<i64>, String) = inspect
+        .query_row(
+            "SELECT owner_id,status FROM local_dmm_orders WHERE payment_id=?1",
+            [&payment_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(order, (None, "issued".into()));
+    call("/api/PaymentItemSettlementApply", 1, apply.clone()).unwrap();
+    assert!(call("/api/PaymentItemSettlementApply", 2, apply.clone()).is_err());
+    call("/api/PaymentItemSettlementApply", 1, apply).unwrap();
+    let id: i64 = inspect
+        .query_row(
+            "SELECT settlement_id FROM dmm_payment_settlements",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let decide = vec![
+        (
+            Value::from("paymentItemSettlementUniqueId"),
+            Value::from(id),
+        ),
+        (Value::from("dmmPaymentStatus"), Value::from(2)),
+        (
+            Value::from("settlementToken"),
+            Value::from(format!("local:{payment_id}")),
+        ),
+    ];
+    let liquidate = vec![(
+        Value::from("paymentItemSettlementUniqueId"),
+        Value::from(id),
+    )];
+    assert!(call("/api/PaymentItemPaidDecide", 1, decide.clone()).is_err());
+    assert_eq!(sdk.callback(Method::GET, &payment_id).await, StatusCode::OK);
+    assert_eq!(
+        sdk.callback(Method::POST, &payment_id).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        sdk.callback(Method::POST, &payment_id).await,
+        StatusCode::OK
+    );
+    let status: String = inspect
+        .query_row(
+            "SELECT status FROM local_dmm_orders WHERE payment_id=?1",
+            [&payment_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "completed");
+    assert!(call("/api/PaymentItemPaidDecide", 2, decide.clone()).is_err());
+    call("/api/PaymentItemPaidDecide", 1, decide.clone()).unwrap();
+    call("/api/PaymentItemPaidDecide", 1, decide).unwrap();
+    assert!(call("/api/PaymentItemLiquidate", 2, liquidate.clone()).is_err());
+    let result = call("/api/PaymentItemLiquidate", 1, liquidate.clone()).unwrap();
+    assert_eq!(result["chargedPaymentStoneCount"].as_i64(), Some(5));
+    assert_eq!(
+        result,
+        call("/api/PaymentItemLiquidate", 1, liquidate).unwrap()
+    );
+    let counts:(i64,i64)=inspect.query_row(
+        "SELECT (SELECT count(*) FROM dmm_payment_settlements),(SELECT count(*) FROM charged_payment_stones)",
+        [],|r|Ok((r.get(0)?,r.get(1)?))
+    ).unwrap();
+    assert_eq!(counts, (1, 1));
+    inspect
+        .execute("DELETE FROM players WHERE id=2", [])
+        .unwrap();
+
+    let early_id = sdk.issue().await;
+    assert_eq!(
+        sdk.callback(Method::POST, &early_id).await,
+        StatusCode::ACCEPTED
+    );
+    let early_status: String = inspect
+        .query_row(
+            "SELECT status FROM local_dmm_orders WHERE payment_id=?1",
+            [&early_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(early_status, "issued");
+    let early_apply = vec![
+        (Value::from("paymentItemId"), Value::from(900)),
+        (
+            Value::from("receipt"),
+            Value::from(format!(r#"{{"paymentId":"{early_id}","price":120}}"#)),
+        ),
+    ];
+    call("/api/PaymentItemSettlementApply", 1, early_apply).unwrap();
+    let early_status: String = inspect
+        .query_row(
+            "SELECT status FROM local_dmm_orders WHERE payment_id=?1",
+            [&early_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(early_status, "claimed");
+    let early_settlement: i64 = inspect
+        .query_row(
+            "SELECT max(settlement_id) FROM dmm_payment_settlements",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let early_decide = vec![
+        (
+            Value::from("paymentItemSettlementUniqueId"),
+            Value::from(early_settlement),
+        ),
+        (Value::from("dmmPaymentStatus"), Value::from(2)),
+        (Value::from("settlementToken"), Value::from("early-token")),
+    ];
+    assert!(call("/api/PaymentItemPaidDecide", 1, early_decide).is_err());
+    assert_eq!(
+        sdk.callback(Method::POST, "not-a-uuid").await,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[test]
+fn unliquidated_payment_list_filters_states_and_owner() {
+    use rusqlite::OpenFlags;
+    let uri = "file:unliquidated_payment_list_states?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,
+         cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+         INSERT INTO players VALUES(1,'one','list-1',zeroblob(48),'session-1',0,0),
+          (2,'two','list-2',zeroblob(48),'session-2',0,0);"
+    ).unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    inspect.execute_batch(
+        "INSERT INTO dmm_payment_settlements(settlement_id,player_id,payment_item_id,settlement_token,state,created_at,updated_at)
+         VALUES(1,1,901,'wait',-1,100,110),(2,1,902,NULL,1,200,210),
+               (3,1,903,'paid',2,300,310),(4,1,904,'done',3,400,410),
+               (5,1,905,'cancel',4,500,510),(6,1,906,'expired',5,600,610),
+               (7,2,907,'other',2,700,710);"
+    ).unwrap();
+    let call = |owner: i64| -> Value {
+        let request = Value::Map(vec![(
+            Value::from("loginSessionToken"),
+            Value::from(format!("session-{owner}")),
+        )]);
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &request).unwrap();
+        let signature = format!("list-{owner}");
+        let response = game
+            .dispatch_guest("/api/UnliquidatedPaymentItemListFetch", &bytes, &signature)
+            .unwrap();
+        let (cipher, _) = game.credentials(&signature).unwrap();
+        let plain = unpack_binary(&cipher, &response.body).unwrap();
+        read_value(&mut Cursor::new(plain)).unwrap()
+    };
+    let first = call(1);
+    let header = first["header"].as_array().unwrap();
+    assert_eq!(
+        header
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            "paymentItemSettlementUniqueId",
+            "ownerUniqueId",
+            "paymentItemId",
+            "settlementToken",
+            "paymentItemSettlementState",
+            "orderedTime",
+            "paidTime",
+            "liquidatedTime"
+        ]
+    );
+    let data = first["datas"].as_array().unwrap();
+    assert_eq!(data.len(), 3);
+    let rows: Vec<Vec<&str>> = data
+        .iter()
+        .map(|row| {
+            row.as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap())
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            vec!["1", "1", "901", "wait", "-1", "100", "0", "0"],
+            vec!["2", "1", "902", "", "1", "200", "0", "0"],
+            vec!["3", "1", "903", "paid", "2", "300", "310", "0"],
+        ]
+    );
+    let second = call(2);
+    assert_eq!(second["datas"].as_array().unwrap().len(), 1);
+    assert_eq!(second["datas"][0][0].as_str(), Some("7"));
+}

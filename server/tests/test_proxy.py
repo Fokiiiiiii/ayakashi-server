@@ -19,6 +19,18 @@ class ProxyPolicyTest(unittest.TestCase):
         self.assertEqual((flow.request.scheme, flow.request.host, flow.request.port), ("http", "127.0.0.1", 18081))
         self.assertIsNone(flow.response)
 
+    def test_dmm_payment_callback_is_forwarded_to_local_gateway(self):
+        flow = self.flow("game.ayarabu.com", "/dmm/DmmAndroidPaymentCallBack?order=1")
+        proxy.request(flow)
+        self.assertEqual((flow.request.host, flow.request.port), ("127.0.0.1", 18081))
+        self.assertEqual(flow.request.headers["x-local-original-host"], "game.ayarabu.com")
+        self.assertIsNone(flow.response)
+
+        for path in ("/dmm/DmmAndroidPaymentCallBack/extra", "/dmm/DmmAndroidPaymentCallBackExtra"):
+            flow = self.flow("game.ayarabu.com", path)
+            proxy.request(flow)
+            self.assertEqual(flow.response.status_code, 204)
+
     def test_only_asset_bundles_are_allowed_to_leave(self):
         asset = self.flow("game.ayarabu.com", "/AssetBundles/DmmAndroid/example")
         proxy.request(asset)

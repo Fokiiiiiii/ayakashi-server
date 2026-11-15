@@ -8,6 +8,17 @@ use axum::{
 };
 use std::{error::Error, time::Duration};
 
+fn local_port(host: &str, path: &str) -> Option<u16> {
+    match host {
+        "game.ayarabu.com" if path == "/dmm/DmmAndroidPaymentCallBack" => Some(18083),
+        "game.ayarabu.com" if path.starts_with("/api/") => Some(18082),
+        "www.dmm.co.jp" | "api.store.games.dmm.com" | "gw.dmmapis.com" | "osapi.dmm.com" => {
+            Some(18083)
+        }
+        _ => None,
+    }
+}
+
 async fn handle(
     State(client): State<reqwest::Client>,
     method: Method,
@@ -22,10 +33,9 @@ async fn handle(
         .get("x-local-original-host")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let port = match host {
-        "game.ayarabu.com" if uri.path().starts_with("/api/") => 18082,
-        "www.dmm.co.jp" | "api.store.games.dmm.com" | "gw.dmmapis.com" | "osapi.dmm.com" => 18083,
-        _ => return StatusCode::NOT_FOUND.into_response(),
+    let port = match local_port(host, uri.path()) {
+        Some(port) => port,
+        None => return StatusCode::NOT_FOUND.into_response(),
     };
     let path = uri.path_and_query().map(|x| x.as_str()).unwrap_or("/");
     let mut request = client
@@ -81,4 +91,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_port;
+
+    #[test]
+    fn dmm_payment_callback_routes_only_for_exact_path_and_host() {
+        assert_eq!(
+            local_port("game.ayarabu.com", "/dmm/DmmAndroidPaymentCallBack"),
+            Some(18083)
+        );
+        assert_eq!(
+            local_port("game.ayarabu.com", "/dmm/DmmAndroidPaymentCallBack/"),
+            None
+        );
+        assert_eq!(
+            local_port("game.ayarabu.com", "/dmm/DmmAndroidPaymentCallBackExtra"),
+            None
+        );
+        assert_eq!(
+            local_port("other.example", "/dmm/DmmAndroidPaymentCallBack"),
+            None
+        );
+    }
 }

@@ -68,6 +68,49 @@ fn database() -> Connection {
 }
 
 #[test]
+fn limit_break_item_is_granted_and_failures_roll_back() {
+    let mut db = database();
+    master(&db, "libim", &["limitBreakItemId"], &[&["65"]]);
+    grant(
+        &mut db,
+        1,
+        &[Reward {
+            kind: 16,
+            id: 65,
+            amount: 1,
+        }],
+    )
+    .unwrap();
+    let count: i64 = db.query_row(
+        "SELECT having_count FROM player_limit_break_items WHERE player_id=1 AND limit_break_item_id=65",
+        [], |r| r.get(0),
+    ).unwrap();
+    assert_eq!(count, 1);
+    assert!(grant(
+        &mut db,
+        1,
+        &[
+            Reward {
+                kind: 16,
+                id: 65,
+                amount: 1
+            },
+            Reward {
+                kind: 16,
+                id: 999,
+                amount: 1
+            },
+        ]
+    )
+    .is_err());
+    let count: i64 = db.query_row(
+        "SELECT having_count FROM player_limit_break_items WHERE player_id=1 AND limit_break_item_id=65",
+        [], |r| r.get(0),
+    ).unwrap();
+    assert_eq!(count, 1);
+}
+
+#[test]
 fn duplicate_owned_unit_without_saved_roster_increments_obtained_count() {
     let mut db = database();
     db.execute(

@@ -235,6 +235,393 @@ pub fn shop_buy_records(
     ]))
 }
 
+/// Creates the local settlement state before the DMM SDK starts a payment.
+pub fn begin_dmm_payment_at(
+    db: &mut Connection,
+    player_id: i64,
+    payment_item_id: i64,
+    now: i64,
+) -> Result<i64, String> {
+    if player_id <= 0 || payment_item_id <= 0 || now < 0 {
+        return Err("invalid DMM payment request".into());
+    }
+    initialize_schema(db)?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let item = master_record(&tx, "paim", "paymentItemId", payment_item_id)?;
+    if number(&item, "money")? <= 0 {
+        return Err("DMM payment item has no positive price".into());
+    }
+    let player_exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM players WHERE id=?1)",
+            [player_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !player_exists {
+        return Err("DMM payment owner not found".into());
+    }
+    tx.execute(
+        "INSERT INTO dmm_payment_settlements
+            (player_id,payment_item_id,state,created_at,updated_at)
+         VALUES(?1,?2,1,?3,?3)",
+        params![player_id, payment_item_id, now],
+    )
+    .map_err(|e| e.to_string())?;
+    let settlement_id = tx.last_insert_rowid();
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(settlement_id)
+}
+
+pub fn apply_dmm_receipt_at(
+    db: &mut Connection,
+    player_id: i64,
+    payment_item_id: i64,
+    receipt: &str,
+    now: i64,
+) -> Result<i64, String> {
+    use sha2::{Digest, Sha256};
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct DmmReceipt {
+        #[serde(rename = "paymentId")]
+        payment_id: String,
+        price: i32,
+    }
+
+    if player_id <= 0 || payment_item_id <= 0 || now < 0 || receipt.len() > 4096 {
+        return Err("invalid DMM payment request".into());
+    }
+    let receipt: DmmReceipt = serde_json::from_str(receipt).map_err(|_| "invalid DMM receipt")?;
+    if receipt.payment_id.trim().is_empty() || receipt.payment_id.len() > 1024 || receipt.price <= 0
+    {
+        return Err("invalid DMM receipt".into());
+    }
+    let payment_hash = Sha256::digest(receipt.payment_id.as_bytes()).to_vec();
+    initialize_schema(db)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    let exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM players WHERE id=?1)",
+            [player_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !exists {
+        return Err("DMM payment owner not found".into());
+    }
+
+    let order: (i64, i64, Option<i64>, String) = tx
+        .query_row(
+            "SELECT payment_item_id,price,owner_id,status
+             FROM local_dmm_orders WHERE payment_id=?1",
+            [&receipt.payment_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .ok_or("unknown DMM payment ID")?;
+    let (order_item_id, order_price, order_owner, order_status) = order;
+    let issuer: Option<i64> = tx
+        .query_row(
+            "SELECT owner_id FROM local_dmm_order_issuers WHERE payment_id=?1",
+            [&receipt.payment_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if issuer != Some(player_id) {
+        return Err("DMM order issuer does not match owner".into());
+    }
+    if order_item_id != payment_item_id || order_price != i64::from(receipt.price) {
+        return Err("DMM order item or price mismatch".into());
+    }
+    if order_owner.is_some_and(|owner| owner != player_id) {
+        return Err("DMM payment already claimed by another owner".into());
+    }
+
+    let receipt_record: Option<(i64, i64, i64)> = tx
+        .query_row(
+            "SELECT settlement_id,payment_item_id,price
+             FROM dmm_payment_receipts WHERE player_id=?1 AND payment_id_sha256=?2",
+            params![player_id, payment_hash],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if order_status == "claimed" || order_status == "completed" {
+        if order_owner != Some(player_id) {
+            return Err("invalid DMM order claim".into());
+        }
+        let (settlement_id, old_item, old_price) =
+            receipt_record.ok_or("claimed DMM order has no settlement")?;
+        if old_item != payment_item_id || old_price != i64::from(receipt.price) {
+            return Err("DMM payment ID already used for another item".into());
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+        return Ok(settlement_id);
+    }
+    if order_status != "issued" || order_owner.is_some() || receipt_record.is_some() {
+        return Err("invalid DMM order state".into());
+    }
+
+    let item = master_record(&tx, "paim", "paymentItemId", payment_item_id)?;
+    if number(&item, "money")? != i64::from(receipt.price) {
+        return Err("DMM receipt price mismatch".into());
+    }
+    let changed = tx
+        .execute(
+            "UPDATE local_dmm_orders SET owner_id=?1,status='claimed'
+             WHERE payment_id=?2 AND owner_id IS NULL AND status='issued'",
+            params![player_id, receipt.payment_id],
+        )
+        .map_err(|e| e.to_string())?;
+    if changed != 1 {
+        return Err("DMM payment order claim conflict".into());
+    }
+    tx.execute(
+        "INSERT INTO dmm_payment_settlements(player_id,payment_item_id,state,created_at,updated_at)
+         VALUES(?1,?2,1,?3,?3)",
+        params![player_id, payment_item_id, now],
+    )
+    .map_err(|e| e.to_string())?;
+    let settlement_id = tx.last_insert_rowid();
+    if !(1..=i32::MAX as i64).contains(&settlement_id) {
+        return Err("DMM settlement ID exceeds client range".into());
+    }
+    tx.execute(
+        "INSERT INTO dmm_payment_receipts(player_id,payment_id_sha256,payment_item_id,price,settlement_id)
+         VALUES(?1,?2,?3,?4,?5)",
+        params![player_id, payment_hash, payment_item_id, receipt.price, settlement_id],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(settlement_id)
+}
+
+/// Records an SDK-verified DMM result. A successful payment remains Paid until Liquidate grants it.
+/// The caller validates the SDK result; this local state transition performs no network request.
+pub fn decide_dmm_payment_at(
+    db: &mut Connection,
+    player_id: i64,
+    settlement_id: i64,
+    dmm_status: i64,
+    settlement_token: &str,
+    now: i64,
+) -> Result<i64, String> {
+    if player_id <= 0
+        || settlement_id <= 0
+        || now < 0
+        || settlement_token.trim().is_empty()
+        || settlement_token.len() > 128
+    {
+        return Err("invalid DMM payment result".into());
+    }
+    let requested_state = match dmm_status {
+        0 => 0,  // None
+        1 => -1, // IdIssued -> PaidWait
+        2 => 2,  // Completed -> Paid
+        3 => 4,  // Cancel
+        4 => 5,  // Expired
+        _ => return Err("unsupported DMM payment status".into()),
+    };
+
+    initialize_schema(db)?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    if dmm_status == 2 {
+        use sha2::{Digest, Sha256};
+        let mut statement = tx
+            .prepare(
+                "SELECT o.payment_id,r.payment_id_sha256 FROM dmm_payment_settlements s
+             JOIN dmm_payment_receipts r ON r.settlement_id=s.settlement_id
+                AND r.player_id=s.player_id AND r.payment_item_id=s.payment_item_id
+             JOIN local_dmm_orders o ON o.owner_id=s.player_id
+                AND o.payment_item_id=r.payment_item_id AND o.price=r.price
+             JOIN local_dmm_order_issuers i ON i.payment_id=o.payment_id AND i.owner_id=s.player_id
+             WHERE s.player_id=?1 AND s.settlement_id=?2 AND o.status='completed'",
+            )
+            .map_err(|e| e.to_string())?;
+        let matches = statement
+            .query_map(params![player_id, settlement_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| e.to_string())?;
+        if !matches.iter().any(|(payment_id, hash)| {
+            Sha256::digest(payment_id.as_bytes()).as_slice() == hash.as_slice()
+        }) {
+            return Err("DMM order is not completed for this settlement".into());
+        }
+    }
+    let (current_state, current_token): (i64, Option<String>) = tx
+        .query_row(
+            "SELECT state,settlement_token
+             FROM dmm_payment_settlements WHERE player_id=?1 AND settlement_id=?2",
+            params![player_id, settlement_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(|e| e.to_string())?;
+    if current_token
+        .as_deref()
+        .is_some_and(|existing| existing != settlement_token)
+    {
+        return Err("DMM settlement token changed".into());
+    }
+    let token_owner: Option<i64> = tx
+        .query_row(
+            "SELECT settlement_id FROM dmm_payment_settlements
+             WHERE player_id=?1 AND settlement_token=?2",
+            params![player_id, settlement_token],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if token_owner.is_some_and(|owner| owner != settlement_id) {
+        return Err("DMM settlement token already used".into());
+    }
+    let next_state = match current_state {
+        3 => 3,
+        4 | 5 if requested_state != current_state => {
+            return Err("DMM settlement is already terminal".into());
+        }
+        4 | 5 => current_state,
+        2 if requested_state != 2 => 2,
+        2 => 2,
+        1 if requested_state == 0 => 1,
+        state if state == -1 && requested_state == 0 => -1,
+        _ => requested_state,
+    };
+    tx.execute(
+        "UPDATE dmm_payment_settlements
+         SET settlement_token=?1,state=?2,updated_at=?3
+         WHERE player_id=?4 AND settlement_id=?5",
+        params![settlement_token, next_state, now, player_id, settlement_id],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+
+    Ok(next_state)
+}
+
+/// Grants a Paid DMM item and updates its settlement in one transaction.
+pub fn liquidate_dmm_payment_at(
+    db: &mut Connection,
+    player_id: i64,
+    settlement_id: i64,
+    now: i64,
+) -> Result<Value, String> {
+    if player_id <= 0 || settlement_id <= 0 || now < 0 {
+        return Err("invalid DMM liquidation request".into());
+    }
+    initialize_schema(db)?;
+    crate::currency::initialize_schema(db)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS dmm_liquidation_results(
+            settlement_id INTEGER PRIMARY KEY REFERENCES dmm_payment_settlements(settlement_id),
+            response BLOB NOT NULL
+         )",
+    )
+    .map_err(|e| e.to_string())?;
+    let (payment_item_id, state): (i64, i64) = tx
+        .query_row(
+            "SELECT payment_item_id,state FROM dmm_payment_settlements
+         WHERE player_id=?1 AND settlement_id=?2",
+            params![player_id, settlement_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .ok_or("DMM settlement not found")?;
+    if state == 3 {
+        let bytes: Vec<u8> = tx
+            .query_row(
+                "SELECT response FROM dmm_liquidation_results WHERE settlement_id=?1",
+                [settlement_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        let response =
+            rmpv::decode::read_value(&mut Cursor::new(bytes)).map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        return Ok(response);
+    }
+    if state != 2 {
+        return Err("DMM settlement is not paid".into());
+    }
+    let item = master_record(&tx, "paim", "paymentItemId", payment_item_id)?;
+    let charged = number(&item, "grantChargedPaymentStoneCount")?;
+    let passport = number(&item, "grantPassportId")?;
+    let kind = number(&item, "bonusRewardKind")?;
+    let id = number(&item, "bonusRewardId")?;
+    let amount = number(&item, "bonusRewardAmount")?;
+    let request_key = format!("dmm-settlement-{settlement_id}");
+    crate::currency::buy_in_transaction(&tx, player_id, payment_item_id, 1, &request_key, now)?;
+    let response = Value::Map(vec![
+        (
+            Value::from("chargedPaymentStoneCount"),
+            Value::from(charged),
+        ),
+        (Value::from("passportId"), Value::from(passport)),
+        (
+            Value::from("bonus"),
+            Value::Map(vec![
+                (Value::from("rewardKind"), Value::from(kind)),
+                (Value::from("rewardId"), Value::from(id)),
+                (Value::from("rewardAmount"), Value::from(amount)),
+                // shortcut: actual reward status is not returned by currency, replace when available.
+                (Value::from("rewardStatus"), Value::from(0)),
+            ]),
+        ),
+    ]);
+    let mut bytes = Vec::new();
+    rmpv::encode::write_value(&mut bytes, &response).map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO dmm_liquidation_results(settlement_id,response) VALUES(?1,?2)",
+        params![settlement_id, bytes],
+    )
+    .map_err(|e| e.to_string())?;
+    let changed = tx
+        .execute(
+            "UPDATE dmm_payment_settlements SET state=3,updated_at=?1
+         WHERE player_id=?2 AND settlement_id=?3 AND payment_item_id=?4 AND state=2",
+            params![now, player_id, settlement_id, payment_item_id],
+        )
+        .map_err(|e| e.to_string())?;
+    if changed != 1 {
+        return Err("DMM settlement state changed during liquidation".into());
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(response)
+}
+
+/// Returns the local PaymentItemSettlementState associated with an SDK token.
+pub fn dmm_payment_state_at(
+    db: &Connection,
+    player_id: i64,
+    settlement_token: &str,
+) -> Result<i64, String> {
+    if player_id <= 0 || settlement_token.trim().is_empty() {
+        return Err("invalid DMM settlement state request".into());
+    }
+    initialize_schema(db)?;
+    db.query_row(
+        "SELECT state FROM dmm_payment_settlements
+         WHERE player_id=?1 AND settlement_token=?2",
+        params![player_id, settlement_token],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "DMM settlement token not found".into())
+}
+
 /// Locally issues the unpriced Passport variant represented by the current master data.
 /// Assumption: one referring Passport with no positive-money PaymentItem is the target of this empty-request endpoint.
 pub fn liquidate_passport_free_at(
@@ -440,6 +827,47 @@ fn master_records(db: &Connection, cache: &str) -> Result<Vec<Value>, String> {
 }
 
 pub fn initialize_schema(db: &Connection) -> Result<(), String> {
+    db.execute_batch("SAVEPOINT migrate_local_dmm_orders")
+        .map_err(|e| e.to_string())?;
+    let migration = (|| -> Result<(), String> {
+        let schema: Option<String> = db
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='local_dmm_orders'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if schema
+            .as_deref()
+            .is_some_and(|sql| sql.contains("CHECK(status IN ('issued','claimed'))"))
+        {
+            db.execute_batch(
+                "CREATE TABLE local_dmm_orders_migrating(
+                    payment_id TEXT PRIMARY KEY,
+                    payment_item_id INTEGER NOT NULL CHECK(payment_item_id > 0),
+                    price INTEGER NOT NULL CHECK(price > 0),
+                    owner_id INTEGER REFERENCES players(id),
+                    status TEXT NOT NULL CHECK(status IN ('issued','claimed','completed')),
+                    CHECK((status='issued' AND owner_id IS NULL) OR
+                          (status IN ('claimed','completed') AND owner_id IS NOT NULL))
+                 );
+                 INSERT INTO local_dmm_orders_migrating
+                    SELECT payment_id,payment_item_id,price,owner_id,status FROM local_dmm_orders;
+                 DROP TABLE local_dmm_orders;
+                 ALTER TABLE local_dmm_orders_migrating RENAME TO local_dmm_orders;",
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = migration {
+        db.execute_batch("ROLLBACK TO migrate_local_dmm_orders; RELEASE migrate_local_dmm_orders")
+            .map_err(|e| format!("{error}; migration rollback failed: {e}"))?;
+        return Err(error);
+    }
+    db.execute_batch("RELEASE migrate_local_dmm_orders")
+        .map_err(|e| e.to_string())?;
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS shop_buy_records(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -468,12 +896,48 @@ pub fn initialize_schema(db: &Connection) -> Result<(), String> {
             last_update_time INTEGER NOT NULL,
             accumulated_days INTEGER NOT NULL DEFAULT 0 CHECK(accumulated_days >= 0),
             UNIQUE(player_id,passport_id)
+         );
+         CREATE TABLE IF NOT EXISTS dmm_payment_settlements(
+            settlement_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            payment_item_id INTEGER NOT NULL CHECK(payment_item_id > 0),
+            settlement_token TEXT,
+            state INTEGER NOT NULL CHECK(state IN (-1,0,1,2,3,4,5)),
+            created_at INTEGER NOT NULL CHECK(created_at >= 0),
+            updated_at INTEGER NOT NULL CHECK(updated_at >= 0),
+            UNIQUE(player_id,settlement_id),
+            UNIQUE(player_id,settlement_token)
+         );
+         CREATE TABLE IF NOT EXISTS dmm_payment_receipts(
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            payment_id_sha256 BLOB NOT NULL,
+            payment_item_id INTEGER NOT NULL,
+            price INTEGER NOT NULL,
+            settlement_id INTEGER NOT NULL REFERENCES dmm_payment_settlements(settlement_id),
+            PRIMARY KEY(player_id,payment_id_sha256)
+         );
+         CREATE TABLE IF NOT EXISTS local_dmm_orders(
+            payment_id TEXT PRIMARY KEY,
+            payment_item_id INTEGER NOT NULL CHECK(payment_item_id > 0),
+            price INTEGER NOT NULL CHECK(price > 0),
+            owner_id INTEGER REFERENCES players(id),
+            status TEXT NOT NULL CHECK(status IN ('issued','claimed','completed')),
+            CHECK((status='issued' AND owner_id IS NULL) OR (status IN ('claimed','completed') AND owner_id IS NOT NULL))
+         );
+         CREATE TABLE IF NOT EXISTS local_dmm_order_issuers(
+            payment_id TEXT PRIMARY KEY REFERENCES local_dmm_orders(payment_id),
+            owner_id INTEGER NOT NULL REFERENCES players(id)
          );",
     )
     .map_err(|e| e.to_string())
 }
 
-fn master_record(db: &Connection, cache: &str, id_field: &str, id: i64) -> Result<Value, String> {
+pub(crate) fn master_record(
+    db: &Connection,
+    cache: &str,
+    id_field: &str,
+    id: i64,
+) -> Result<Value, String> {
     let bytes: Vec<u8> = db
         .query_row(
             "SELECT records_messagepack FROM master_cache WHERE name=?1",
@@ -547,7 +1011,7 @@ fn number(record: &Value, name: &str) -> Result<i64, String> {
     integer(&value.1)
 }
 
-fn expand_reward(
+pub(crate) fn expand_reward(
     db: &Connection,
     kind: i64,
     id: i64,
@@ -611,7 +1075,7 @@ fn expand_reward(
     Ok(())
 }
 
-fn master_rows_matching(
+pub(crate) fn master_rows_matching(
     db: &Connection,
     cache: &str,
     field: &str,
@@ -664,7 +1128,7 @@ fn master_rows_matching(
     Ok(matches)
 }
 
-fn apply_reward(
+pub(crate) fn apply_reward(
     tx: &Transaction<'_>,
     player_id: i64,
     kind: i64,

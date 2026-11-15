@@ -37,6 +37,7 @@ fn gallery_list_fetch_provisions_master_rows_idempotently_and_reports_owner_coun
          CREATE TABLE players(
              id INTEGER PRIMARY KEY,
              name TEXT NOT NULL,
+             name_change_count INTEGER NOT NULL DEFAULT 0,
              tutorial_step INTEGER NOT NULL DEFAULT 10000,
              selected_background_id INTEGER NOT NULL DEFAULT 1,
              ap INTEGER NOT NULL DEFAULT 20,

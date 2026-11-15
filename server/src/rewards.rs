@@ -53,6 +53,7 @@ pub fn grant_in_transaction(
             8 => crate::items::grant_ap_potion(tx, player_id, reward.id, reward.amount)?,
             9 => crate::items::grant_bp_potion(tx, player_id, reward.id, reward.amount)?,
             11 => grant_exchange_item(tx, player_id, reward.id, reward.amount)?,
+            16 => grant_limit_break_item(tx, player_id, reward.id, reward.amount)?,
             20 => grant_gallery(tx, player_id, reward.id, reward.amount)?,
             kind => return Err(format!("unsupported reward kind: {kind}")),
         }
@@ -84,6 +85,115 @@ pub fn grant_shop_goods(
             amount,
         }],
     )
+}
+
+pub(crate) fn unit_limit_break_is_max(
+    db: &Connection,
+    player_id: i64,
+    unit_id: i64,
+) -> Result<bool, String> {
+    let saved: Option<Vec<u8>> = db
+        .query_row(
+            "SELECT value FROM player_features WHERE player_id=?1 AND feature='max_roster_units'",
+            [player_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    if let Some(bytes) = saved {
+        let values = decode_rows(bytes)?;
+        let rows = values.as_array().ok_or("invalid saved unit roster")?;
+        let contracts: serde_json::Value =
+            serde_json::from_str(include_str!("../contracts/home.json"))
+                .map_err(|e| e.to_string())?;
+        let header = contracts
+            .pointer("/~1api~1UnitListFetch/fields/header/fields")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("missing unit roster contract")?;
+        let unit_col = header
+            .iter()
+            .position(|v| v.as_str() == Some("unitId"))
+            .ok_or("missing unitId")?;
+        let break_col = header
+            .iter()
+            .position(|v| v.as_str() == Some("limitBreakCount"))
+            .ok_or("missing limitBreakCount")?;
+        let mut found = None;
+        for row in rows {
+            let fields = row.as_array().ok_or("invalid saved unit roster row")?;
+            if fields.len() != header.len() {
+                return Err("invalid saved unit roster row length".into());
+            }
+            if integer(&fields[unit_col])? == unit_id {
+                if found.is_some() {
+                    return Err("duplicate saved unit".into());
+                }
+                found = Some(integer(&fields[break_col])? >= 4);
+            }
+        }
+        if let Some(max) = found {
+            return Ok(max);
+        }
+    }
+    let exists: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM units WHERE player_id=?1 AND unit_id=?2)",
+            params![player_id, unit_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if exists {
+        return Err("owned unit limit break state unavailable".into());
+    }
+    Ok(false)
+}
+
+pub fn initialize_limit_break_items(db: &Connection) -> Result<(), String> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS player_limit_break_items(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            limit_break_item_id INTEGER NOT NULL CHECK(limit_break_item_id > 0),
+            having_count INTEGER NOT NULL CHECK(having_count > 0),
+            UNIQUE(player_id,limit_break_item_id)
+        )",
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn grant_limit_break_item(
+    tx: &Transaction<'_>,
+    player_id: i64,
+    item_id: i64,
+    amount: i64,
+) -> Result<(), String> {
+    if item_id <= 0 || amount <= 0 {
+        return Err("invalid limit break item reward".into());
+    }
+    let rows = master_rows(tx, "libim")?;
+    if rows
+        .iter()
+        .filter(|row| number(row, "limitBreakItemId").ok() == Some(item_id))
+        .count()
+        != 1
+    {
+        return Err("limit break item not found or duplicated".into());
+    }
+    initialize_limit_break_items(tx)?;
+    let updated = tx
+        .execute(
+            "INSERT INTO player_limit_break_items(player_id,limit_break_item_id,having_count)
+         VALUES(?1,?2,?3)
+         ON CONFLICT(player_id,limit_break_item_id) DO UPDATE SET
+         having_count=having_count+excluded.having_count
+         WHERE having_count<=9223372036854775807-excluded.having_count",
+            params![player_id, item_id, amount],
+        )
+        .map_err(|e| e.to_string())?;
+    if updated != 1 {
+        return Err("limit break item count overflow".into());
+    }
+    Ok(())
 }
 
 fn grant_unit(
