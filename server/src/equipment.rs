@@ -472,6 +472,194 @@ pub fn change_locking(
     tx.commit().map_err(|e| e.to_string())
 }
 
+/// Sells owned, unlocked and unequipped items atomically and credits game money.
+pub fn sell(
+    db: &mut Connection,
+    player_id: i64,
+    personal_equipment_ids: &[i64],
+    material_ids: &[i64],
+    use_amounts: &[i64],
+) -> Result<(), String> {
+    use std::collections::HashSet;
+    if player_id <= 0
+        || material_ids.len() != use_amounts.len()
+        || (personal_equipment_ids.is_empty() && material_ids.is_empty())
+    {
+        return Err("invalid equipment sale request".into());
+    }
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let equipments = sale_master(
+        &tx,
+        "eqm",
+        &["equipmentId", "equipmentKind", "equipmentSaleGroupId"],
+    )?;
+    let materials = sale_master(&tx, "eqmm", &["materialId", "saleGroupId"])?;
+    let prices = sale_master(
+        &tx,
+        "eqsam",
+        &[
+            "equipmentSaleGroupId",
+            "limitBreakCount",
+            "obtainedGameMoneyCount",
+        ],
+    )?;
+    let mut seen_equipment = HashSet::new();
+    let mut seen_material = HashSet::new();
+    let mut total = 0i64;
+    for &packed in personal_equipment_ids {
+        if packed <= 0 {
+            return Err("invalid personal equipment ID".into());
+        }
+        let kind = (packed as u64) >> 32;
+        let id = (packed as u64) & u32::MAX as u64;
+        if !(1..=2).contains(&kind) || id == 0 || id > i32::MAX as u64 || !seen_equipment.insert(id)
+        {
+            return Err("invalid or duplicate personal equipment ID".into());
+        }
+        let id = id.to_string();
+        let row: Option<(String, String, String, String)> = tx.query_row(
+            "SELECT equipment_id,limit_break_count,locking,forging_enchant_unique_id FROM player_equipments WHERE player_id=?1 AND equipment_unique_id=?2",
+            rusqlite::params![player_id, id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)),
+        ).optional().map_err(|e| e.to_string())?;
+        let (equipment_id, limit_break, locking, enchant) =
+            row.ok_or("equipment not found or not owned")?;
+        if locking != "0" || enchant != "0" {
+            return Err("locked or enchanted equipment cannot be sold".into());
+        }
+        let equipped: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM player_loadouts WHERE player_id=?1 AND equipment_unique_id=?2)",
+            rusqlite::params![player_id,id], |row| row.get(0),
+        ).map_err(|e| e.to_string())?;
+        if equipped {
+            return Err("equipped item cannot be sold".into());
+        }
+        let matches: Vec<_> = equipments
+            .iter()
+            .filter(|row| row[0] == equipment_id)
+            .collect();
+        if matches.len() != 1 || matches[0][1] != kind.to_string() {
+            return Err("equipment master mismatch".into());
+        }
+        let price = sale_price(&prices, &matches[0][2], &limit_break)?;
+        total = total
+            .checked_add(price)
+            .ok_or("equipment sale total overflow")?;
+        tx.execute(
+            "DELETE FROM player_equipments WHERE player_id=?1 AND equipment_unique_id=?2",
+            rusqlite::params![player_id, id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    for (&material_id, &amount) in material_ids.iter().zip(use_amounts) {
+        if material_id <= 0
+            || amount <= 0
+            || amount > i32::MAX as i64
+            || !seen_material.insert(material_id)
+        {
+            return Err("invalid or duplicate material sale".into());
+        }
+        let matches: Vec<_> = materials
+            .iter()
+            .filter(|row| row[0] == material_id.to_string())
+            .collect();
+        if matches.len() != 1 {
+            return Err("equipment material master mismatch".into());
+        }
+        let price = sale_price(&prices, &matches[0][1], "0")?;
+        total = total
+            .checked_add(
+                price
+                    .checked_mul(amount)
+                    .ok_or("equipment sale total overflow")?,
+            )
+            .ok_or("equipment sale total overflow")?;
+        let count: Option<i64> = tx.query_row(
+            "SELECT having_count FROM player_equipment_materials WHERE player_id=?1 AND material_id=?2",
+            rusqlite::params![player_id,material_id], |row| row.get(0),
+        ).optional().map_err(|e| e.to_string())?;
+        let count = count.ok_or("equipment material not owned")?;
+        if count < amount {
+            return Err("insufficient equipment material".into());
+        }
+        if count == amount {
+            tx.execute(
+                "DELETE FROM player_equipment_materials WHERE player_id=?1 AND material_id=?2",
+                rusqlite::params![player_id, material_id],
+            )
+            .map_err(|e| e.to_string())?;
+        } else {
+            tx.execute("UPDATE player_equipment_materials SET having_count=having_count-?1 WHERE player_id=?2 AND material_id=?3",
+                rusqlite::params![amount,player_id,material_id]).map_err(|e| e.to_string())?;
+        }
+    }
+    if tx.execute(
+        "UPDATE players SET game_money=game_money+?1 WHERE id=?2 AND game_money>=0 AND game_money<=?3",
+        rusqlite::params![total,player_id,i64::MAX-total],
+    ).map_err(|e| e.to_string())? != 1 {
+        return Err("equipment sale owner not found or balance overflow".into());
+    }
+    tx.commit().map_err(|e| e.to_string())
+}
+
+fn sale_master(db: &Connection, name: &str, columns: &[&str]) -> Result<Vec<Vec<String>>, String> {
+    let bytes: Vec<u8> = db
+        .query_row(
+            "SELECT records_messagepack FROM master_cache WHERE name=?1",
+            [name],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let decoded = rmpv::decode::read_value(&mut Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let records = decoded.as_array().ok_or("invalid sale master")?;
+    let header = records
+        .first()
+        .and_then(Value::as_array)
+        .ok_or("missing sale master header")?;
+    let indexes = columns
+        .iter()
+        .map(|name| {
+            header
+                .iter()
+                .position(|v| v.as_str() == Some(*name))
+                .ok_or("missing sale master field")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    records
+        .iter()
+        .skip(1)
+        .map(|record| {
+            let row = record.as_array().ok_or("invalid sale master row")?;
+            indexes
+                .iter()
+                .map(|&index| {
+                    row.get(index)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                        .ok_or_else(|| "invalid sale master value".to_string())
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn sale_price(prices: &[Vec<String>], group: &str, limit_break: &str) -> Result<i64, String> {
+    let matches: Vec<_> = prices
+        .iter()
+        .filter(|row| row[0] == group && row[1] == limit_break)
+        .collect();
+    if matches.len() != 1 {
+        return Err("equipment sale price missing or ambiguous".into());
+    }
+    let price: i64 = matches[0][2]
+        .parse()
+        .map_err(|_| "invalid equipment sale price")?;
+    if price < 0 {
+        return Err("invalid equipment sale price".into());
+    }
+    Ok(price)
+}
+
 fn equipment_material_ids(db: &Connection) -> Result<HashMap<String, ()>, String> {
     let bytes: Option<Vec<u8>> = db
         .query_row(

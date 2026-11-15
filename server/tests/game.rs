@@ -1654,7 +1654,8 @@ fn present_list_fetch_routes_to_authenticated_players_and_preserves_existing_dat
              ) VALUES
                 (1,3,0,4,'pending one',10,100,NULL,0),
                 (1,1,88,1,'history one',11,100,12,1),
-                (2,2,7,3,'pending two',20,200,NULL,0);",
+                (2,2,7,3,'pending two',20,200,NULL,0);
+             INSERT INTO player_present_history(present_id) SELECT present_unique_id FROM player_presents WHERE received_time IS NOT NULL;",
         )
         .unwrap();
 
@@ -2198,4 +2199,614 @@ fn potential_open_list_api_returns_saved_rows_and_keeps_missing_owner_unprovisio
         provisioned, 0,
         "fetch must not provision missing potential state"
     );
+}
+
+#[test]
+fn comment_change_and_owner_info_are_scoped_to_authenticated_players() {
+    use rusqlite::OpenFlags;
+
+    let uri = "file:comment_api_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+             tutorial_step INTEGER NOT NULL DEFAULT 0, name_change_count INTEGER NOT NULL DEFAULT 0,
+             ap INTEGER NOT NULL DEFAULT 20, max_ap INTEGER NOT NULL DEFAULT 20,
+             ap_updated_at INTEGER NOT NULL DEFAULT 0, selected_background_id INTEGER NOT NULL DEFAULT 1,
+             free_stones INTEGER NOT NULL DEFAULT 100, game_money INTEGER NOT NULL DEFAULT 100,
+             signature_id TEXT NOT NULL UNIQUE, cipher_token BLOB NOT NULL, login_session TEXT NOT NULL);
+         CREATE TABLE player_features(player_id INTEGER NOT NULL, feature TEXT NOT NULL, value BLOB,
+             PRIMARY KEY(player_id, feature));
+         CREATE TABLE units(id INTEGER PRIMARY KEY,player_id INTEGER,unit_id INTEGER,level INTEGER);
+         CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB,version_code INTEGER);
+         INSERT INTO players(id,name,signature_id,cipher_token,login_session)
+             VALUES(1,'one','comment-sig-1',zeroblob(48),'comment-session-1'),
+                   (2,'two','comment-sig-2',zeroblob(48),'comment-session-2');
+         UPDATE players SET ap=7, free_stones=111, game_money=222, selected_background_id=8 WHERE id=1;
+         UPDATE players SET ap=13, free_stones=333, game_money=444, selected_background_id=9 WHERE id=2;
+         INSERT INTO units VALUES(1,1,100,1),(2,2,100,1),(3,2,100,1);
+         INSERT INTO player_features VALUES(1,'user_experience',X'30'),(2,'user_experience',X'353030');"
+    ).unwrap();
+    store_master_cache(
+        &db,
+        "uslm",
+        1,
+        &["userLevelId", "needTotalExperience", "maxAp"],
+        &[&["1", "0", "20"], &["2", "500", "25"]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    inspect
+        .execute("INSERT INTO player_bp(player_id,bp) VALUES(1,3),(2,8)", [])
+        .unwrap();
+    inspect
+        .execute(
+            "INSERT INTO player_galleries(player_id,gallery_id) VALUES(1,1),(2,2),(2,3)",
+            [],
+        )
+        .unwrap();
+
+    let call = |path: &str,
+                signature: &str,
+                session: &str,
+                comment: Option<Value>|
+     -> Result<Value, String> {
+        let mut fields = vec![(Value::from("loginSessionToken"), Value::from(session))];
+        if let Some(comment) = comment {
+            fields.push((Value::from("comment"), comment));
+        }
+        let mut request = Vec::new();
+        write_value(&mut request, &Value::Map(fields)).unwrap();
+        let response = game.dispatch_guest(path, &request, signature)?;
+        let (cipher, _) = game.credentials(signature)?;
+        let plaintext = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plaintext)).map_err(|e| e.to_string())
+    };
+
+    for (signature, session, comment) in [
+        ("comment-sig-1", "comment-session-1", "first"),
+        ("comment-sig-2", "comment-session-2", "二人目,hello"),
+    ] {
+        assert_eq!(
+            call(
+                "/api/UserCommentChange",
+                signature,
+                session,
+                Some(Value::from(comment))
+            )
+            .unwrap(),
+            Value::Map(Vec::new())
+        );
+    }
+    for (signature, session, expected) in [
+        ("comment-sig-1", "comment-session-1", "first"),
+        ("comment-sig-2", "comment-session-2", "二人目,hello"),
+    ] {
+        let response = call("/api/OwnerInfoFetch", signature, session, None).unwrap();
+        let data = &response["data"];
+        assert_eq!(data["comment"].as_str(), Some(expected));
+        let values = if signature == "comment-sig-1" {
+            ["1", "one", "7", "3", "111", "222", "1", "1", "8", "0", "1"]
+        } else {
+            [
+                "2", "two", "13", "8", "333", "444", "2", "2", "9", "500", "2",
+            ]
+        };
+        for (field, expected) in [
+            "ownerUniqueId",
+            "userName",
+            "ap",
+            "bp",
+            "freePaymentStoneCount",
+            "gameMoneyCount",
+            "havingUnitCount",
+            "havingGalleryCount",
+            "selectedMyPageBackgroundUniqueId",
+            "userExperience",
+            "userLevelId",
+        ]
+        .into_iter()
+        .zip(values)
+        {
+            assert_eq!(data[field].as_str(), Some(expected), "{field}");
+        }
+    }
+    assert!(call(
+        "/api/UserCommentChange",
+        "comment-sig-2",
+        "comment-session-1",
+        Some(Value::from("wrong"))
+    )
+    .is_err());
+    assert!(call(
+        "/api/UserCommentChange",
+        "comment-sig-2",
+        "comment-session-2",
+        Some(Value::from(123))
+    )
+    .is_err());
+    assert!(call(
+        "/api/UserCommentChange",
+        "comment-sig-2",
+        "comment-session-2",
+        None
+    )
+    .is_err());
+    assert_eq!(
+        call(
+            "/api/OwnerInfoFetch",
+            "comment-sig-2",
+            "comment-session-2",
+            None
+        )
+        .unwrap()["data"]["comment"]
+            .as_str(),
+        Some("二人目,hello")
+    );
+    call(
+        "/api/UserCommentChange",
+        "comment-sig-2",
+        "comment-session-2",
+        Some(Value::from("")),
+    )
+    .unwrap();
+    assert_eq!(
+        call(
+            "/api/OwnerInfoFetch",
+            "comment-sig-2",
+            "comment-session-2",
+            None
+        )
+        .unwrap()["data"]["comment"]
+            .as_str(),
+        Some("")
+    );
+    assert_eq!(
+        call(
+            "/api/OwnerInfoFetch",
+            "comment-sig-1",
+            "comment-session-1",
+            None
+        )
+        .unwrap()["data"]["comment"]
+            .as_str(),
+        Some("first")
+    );
+    let names: Vec<(String, i64)> = inspect
+        .prepare("SELECT name,name_change_count FROM players ORDER BY id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(names, vec![("one".into(), 0), ("two".into(), 0)]);
+}
+
+#[test]
+fn present_receive_api_enforces_owner_and_returns_history_ids() {
+    use rusqlite::OpenFlags;
+    let uri = "file:present_receive_api_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,free_stones INTEGER NOT NULL,
+             game_money INTEGER NOT NULL,signature_id TEXT NOT NULL UNIQUE,
+             cipher_token BLOB NOT NULL,login_session TEXT NOT NULL);
+         INSERT INTO players VALUES(1,'one',10,20,'gift-sig-1',zeroblob(48),'gift-session-1');
+         INSERT INTO players VALUES(2,'two',30,40,'gift-sig-2',zeroblob(48),'gift-session-2');"
+    ).unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    inspect.execute_batch(
+        "INSERT INTO player_presents(present_unique_id,owner_unique_id,reward_kind,reward_id,reward_amount,description,distribution_time,receivable_term)
+         VALUES(101,1,13,0,5,'first',1,100),(202,2,13,0,7,'second',1,100);"
+    ).unwrap();
+    let call =
+        |signature: &str, session: &str, kind: Value, ids: Vec<Value>| -> Result<Value, String> {
+            let request = Value::Map(vec![
+                (Value::from("loginSessionToken"), Value::from(session)),
+                (Value::from("presentBoxKind"), kind),
+                (Value::from("presentUniqueIds"), Value::Array(ids)),
+            ]);
+            let mut bytes = Vec::new();
+            write_value(&mut bytes, &request).unwrap();
+            let response = game.dispatch_guest("/api/PresentReceive", &bytes, signature)?;
+            let (cipher, _) = game.credentials(signature)?;
+            let plaintext = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+            read_value(&mut Cursor::new(plaintext)).map_err(|e| e.to_string())
+        };
+    assert!(call(
+        "gift-sig-1",
+        "gift-session-1",
+        Value::from(0),
+        vec![Value::from(101)]
+    )
+    .is_err());
+    assert!(call(
+        "gift-sig-1",
+        "gift-session-1",
+        Value::from(1),
+        vec![Value::from(202)]
+    )
+    .is_err());
+    assert!(call(
+        "gift-sig-1",
+        "gift-session-2",
+        Value::from(1),
+        vec![Value::from(101)]
+    )
+    .is_err());
+    let first = call(
+        "gift-sig-1",
+        "gift-session-1",
+        Value::from(1),
+        vec![Value::from(101)],
+    )
+    .unwrap();
+    let history_id = first["presentHistoryUniqueIds"][0].as_i64().unwrap();
+    let stored: i64 = inspect
+        .query_row(
+            "SELECT history_id FROM player_present_history WHERE present_id=101",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(history_id, stored);
+    assert!(call(
+        "gift-sig-1",
+        "gift-session-1",
+        Value::from(1),
+        vec![Value::from(101)]
+    )
+    .unwrap()["presentHistoryUniqueIds"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let second = call(
+        "gift-sig-2",
+        "gift-session-2",
+        Value::from(1),
+        vec![Value::from(202)],
+    )
+    .unwrap();
+    assert_eq!(
+        second["presentHistoryUniqueIds"].as_array().unwrap().len(),
+        1
+    );
+    let balances: Vec<i64> = inspect
+        .prepare("SELECT free_stones FROM players ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(balances, vec![15, 37]);
+}
+
+#[test]
+fn equipment_sell_and_lock_change_api_respect_owner_and_inventory() {
+    use rusqlite::OpenFlags;
+    let uri = "file:equipment_sell_lock_api_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,free_stones INTEGER NOT NULL,
+             game_money INTEGER NOT NULL,signature_id TEXT NOT NULL UNIQUE,
+             cipher_token BLOB NOT NULL,login_session TEXT NOT NULL);
+         CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB NOT NULL,version_code INTEGER NOT NULL);
+         CREATE TABLE player_loadouts(player_id INTEGER NOT NULL,equipment_unique_id TEXT NOT NULL);
+         INSERT INTO players VALUES(1,'one',10,100,'equip-sig-1',zeroblob(48),'equip-session-1');
+         INSERT INTO players VALUES(2,'two',30,200,'equip-sig-2',zeroblob(48),'equip-session-2');"
+    ).unwrap();
+    store_master_cache(
+        &db,
+        "eqm",
+        1,
+        &["equipmentId", "equipmentKind", "equipmentSaleGroupId"],
+        &[&["1110001", "1", "1"]],
+    );
+    store_master_cache(
+        &db,
+        "eqmm",
+        1,
+        &["materialId", "saleGroupId"],
+        &[&["201", "4"]],
+    );
+    store_master_cache(
+        &db,
+        "eqsam",
+        1,
+        &[
+            "equipmentSaleGroupId",
+            "limitBreakCount",
+            "obtainedGameMoneyCount",
+        ],
+        &[&["1", "0", "50"], &["4", "0", "3000"]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    inspect.execute_batch(
+        "INSERT INTO player_equipments VALUES
+         (1,'1','1110001','1','0','0','0','1','0','0'),
+         (1,'2','1110001','1','0','0','0','1','9','0'),
+         (2,'3','1110001','1','0','0','0','1','0','0');
+         INSERT INTO player_equipment_materials(player_id,material_id,having_count) VALUES(1,201,5);"
+    ).unwrap();
+    let call = |path: &str, fields: Vec<(&str, Value)>| -> Result<Value, String> {
+        let mut map = vec![(
+            Value::from("loginSessionToken"),
+            Value::from("equip-session-1"),
+        )];
+        map.extend(fields.into_iter().map(|(key, val)| (Value::from(key), val)));
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &Value::Map(map)).unwrap();
+        let response = game.dispatch_guest(path, &bytes, "equip-sig-1")?;
+        let (cipher, _) = game.credentials("equip-sig-1")?;
+        let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+    };
+    let packed = |id: i64| Value::from((1_i64 << 32) | id);
+    let lock = |id, locking| {
+        call(
+            "/api/EquipmentLockChange",
+            vec![
+                ("personalEquipmentId", packed(id)),
+                ("locking", Value::Boolean(locking)),
+            ],
+        )
+    };
+    let sell = |ids: Vec<Value>, materials: Vec<Value>, amounts: Vec<Value>| {
+        call(
+            "/api/EquipmentSell",
+            vec![
+                ("personalEquipmentIds", Value::Array(ids)),
+                ("materialIds", Value::Array(materials)),
+                ("useAmounts", Value::Array(amounts)),
+            ],
+        )
+    };
+    assert!(lock(3, true).is_err());
+    assert!(call(
+        "/api/EquipmentLockChange",
+        vec![
+            ("personalEquipmentId", packed(1)),
+            ("locking", Value::from(1))
+        ]
+    )
+    .is_err());
+    lock(1, true).unwrap();
+    assert!(sell(vec![packed(1)], vec![], vec![]).is_err());
+    assert!(sell(vec![packed(2)], vec![], vec![]).is_err());
+    assert!(sell(vec![packed(3)], vec![], vec![]).is_err());
+    assert!(sell(vec![], vec![Value::from(201)], vec![]).is_err());
+    lock(1, false).unwrap();
+    assert_eq!(
+        sell(
+            vec![packed(1)],
+            vec![Value::from(201)],
+            vec![Value::from(2)]
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    let money: Vec<i64> = inspect
+        .prepare("SELECT game_money FROM players ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(money, vec![6150, 200]);
+    let remaining: i64=inspect.query_row("SELECT having_count FROM player_equipment_materials WHERE player_id=1 AND material_id=201",[],|row|row.get(0)).unwrap();
+    assert_eq!(remaining, 3);
+    let equipments: i64 = inspect
+        .query_row(
+            "SELECT count(*) FROM player_equipments WHERE equipment_unique_id IN ('2','3')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(equipments, 2);
+}
+
+#[test]
+fn raid_api_start_finish_and_session_fetch_are_owner_scoped() {
+    use rusqlite::OpenFlags;
+    let uri = "file:raid_api_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch("CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT NOT NULL,signature_id TEXT UNIQUE NOT NULL,cipher_token BLOB NOT NULL,login_session TEXT NOT NULL,free_stones INTEGER NOT NULL,game_money INTEGER NOT NULL);
+        CREATE TABLE parties(id INTEGER PRIMARY KEY,player_id INTEGER NOT NULL);
+        CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB NOT NULL,version_code INTEGER NOT NULL);
+        INSERT INTO players VALUES(1,'one','raid-sig-1',zeroblob(48),'raid-session-1',10,20),(2,'two','raid-sig-2',zeroblob(48),'raid-session-2',30,40);
+        INSERT INTO parties VALUES(11,1),(22,2);").unwrap();
+    store_master_cache(
+        &db,
+        "raqbm",
+        1,
+        &[
+            "raidQuestBossId",
+            "beginnerWaveId",
+            "intermediateWaveId",
+            "advancedWaveId",
+            "rareWaveId",
+            "escapeSeconds",
+            "rareEscapeSeconds",
+        ],
+        &[&["10501", "500571", "500572", "500573", "0", "7200", "0"]],
+    );
+    store_master_cache(
+        &db,
+        "waem",
+        1,
+        &["waveId", "enemyId"],
+        &[&["500573", "100"]],
+    );
+    store_master_cache(&db, "enm", 1, &["enemyId", "hp"], &[&["100", "600000"]]);
+    store_master_cache(
+        &db,
+        "raqbsm",
+        1,
+        &[
+            "raidQuestBattleSettingsId",
+            "advancedSelfConsumedBp",
+            "eventSelfConsumedBp",
+        ],
+        &[&["1", "3", "4"]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    let call = |path: &str,
+                signature: &str,
+                session: &str,
+                fields: Vec<(&str, Value)>|
+     -> Result<Value, String> {
+        let mut map = vec![(Value::from("loginSessionToken"), Value::from(session))];
+        map.extend(
+            fields
+                .into_iter()
+                .map(|(key, value)| (Value::from(key), value)),
+        );
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &Value::Map(map)).unwrap();
+        let response = game.dispatch_guest(path, &bytes, signature)?;
+        let (cipher, _) = game.credentials(signature)?;
+        let plain = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plain)).map_err(|e| e.to_string())
+    };
+    call(
+        "/api/RaidQuestBossRegister",
+        "raid-sig-1",
+        "raid-session-1",
+        vec![
+            ("raidQuestKind", Value::from(1)),
+            ("raidQuestBossId", Value::from(10501)),
+            ("raidQuestDifficulty", Value::from(3)),
+            ("appearanceNumber", Value::from(1)),
+        ],
+    )
+    .unwrap();
+    let boss: i64 = inspect
+        .query_row("SELECT client_id FROM raid_boss_client_state", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let start = || {
+        vec![
+            ("raidQuestKind", Value::from(1)),
+            ("raidQuestBossUniqueId", Value::from(boss)),
+            ("raidQuestBattleSettingsId", Value::from(1)),
+            ("partyUniqueId", Value::from(11)),
+            ("harvestMemoBinary", Value::Binary(vec![])),
+        ]
+    };
+    assert!(call(
+        "/api/RaidQuestStart",
+        "raid-sig-2",
+        "raid-session-2",
+        start()
+    )
+    .is_err());
+    let result = call(
+        "/api/RaidQuestStart",
+        "raid-sig-1",
+        "raid-session-1",
+        start(),
+    )
+    .unwrap();
+    let token = result["battleSessionToken"].as_str().unwrap().to_owned();
+    let session = call(
+        "/api/BattleSessionFetch",
+        "raid-sig-1",
+        "raid-session-1",
+        vec![("extraFetching", Value::Boolean(false))],
+    )
+    .unwrap();
+    assert_eq!(session["started"].as_bool(), Some(true));
+    assert_eq!(
+        session["data"]["battleSessionToken"].as_str(),
+        Some(token.as_str())
+    );
+    assert_eq!(session["data"]["ownerUniqueId"].as_i64(), Some(1));
+    assert_eq!(
+        session["data"]["raidQuestBossUniqueId"].as_i64(),
+        Some(boss)
+    );
+    assert_eq!(
+        call(
+            "/api/BattleSessionFetch",
+            "raid-sig-2",
+            "raid-session-2",
+            vec![]
+        )
+        .unwrap()["started"]
+            .as_bool(),
+        Some(false)
+    );
+    assert!(call(
+        "/api/RaidQuestStart",
+        "raid-sig-1",
+        "raid-session-1",
+        start()
+    )
+    .is_err());
+    let finish = || {
+        vec![
+            ("battleSessionToken", Value::from(token.as_str())),
+            ("damageValue", Value::from(50)),
+            ("startHp", Value::from(600000)),
+            ("partyRecordBinary", Value::Binary(vec![])),
+        ]
+    };
+    assert!(call(
+        "/api/RaidQuestFinish",
+        "raid-sig-2",
+        "raid-session-2",
+        finish()
+    )
+    .is_err());
+    assert_eq!(
+        call(
+            "/api/RaidQuestFinish",
+            "raid-sig-1",
+            "raid-session-1",
+            finish()
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    assert!(call(
+        "/api/RaidQuestFinish",
+        "raid-sig-1",
+        "raid-session-1",
+        finish()
+    )
+    .is_err());
+    assert_eq!(
+        call(
+            "/api/BattleSessionFetch",
+            "raid-sig-1",
+            "raid-session-1",
+            vec![]
+        )
+        .unwrap()["started"]
+            .as_bool(),
+        Some(false)
+    );
+    let hp: i64 = inspect
+        .query_row(
+            "SELECT remaining_hp FROM raid_boss_client_state WHERE client_id=?1",
+            [boss],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(hp, 599950);
 }

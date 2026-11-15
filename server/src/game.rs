@@ -302,6 +302,11 @@ impl Game {
                 .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
             }
+            "/api/UserCommentChange" => {
+                let comment = request["comment"].as_str().ok_or("invalid comment")?;
+                crate::profile::update(&mut db, owner_id, None, Some(comment))?;
+                Value::Map(Vec::new())
+            }
             "/api/UserNameChange" => {
                 let name = request["userName"].as_str().ok_or("missing userName")?;
                 if name.trim().is_empty()
@@ -733,6 +738,29 @@ impl Game {
                 ])
             }
             "/api/PresentListFetch" => crate::presents::build_list(&db, &self.contracts, owner_id)?,
+            "/api/PresentReceive" => {
+                // shortcut: None=0 is assumed invalid; confirm server behavior for non-General boxes.
+                if request["presentBoxKind"].as_i64() != Some(1) {
+                    return Err("unsupported presentBoxKind".into());
+                }
+                let ids = request["presentUniqueIds"]
+                    .as_array()
+                    .ok_or("invalid presentUniqueIds")?
+                    .iter()
+                    .map(|value| {
+                        value
+                            .as_i64()
+                            .filter(|id| (1..=i32::MAX as i64).contains(id))
+                            .ok_or_else(|| "invalid presentUniqueId".to_owned())
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let grants = crate::presents::receive(&mut db, owner_id, &ids)?;
+                let history_ids: Vec<i64> = grants
+                    .iter()
+                    .map(|grant| grant.present_history_unique_id)
+                    .collect();
+                crate::presents::receive_response(&history_ids)?
+            }
             "/api/RuneListFetch" => {
                 let player: i64 = db
                     .query_row(
@@ -742,6 +770,29 @@ impl Game {
                     )
                     .map_err(|e| e.to_string())?;
                 crate::equipment::build_rune_list(&db, &self.contracts, player)?
+            }
+            "/api/EquipmentLockChange" => {
+                let id = request["personalEquipmentId"]
+                    .as_i64()
+                    .ok_or("invalid personalEquipmentId")?;
+                let locking = request["locking"].as_bool().ok_or("invalid locking")?;
+                crate::equipment::change_locking(&mut db, owner_id, id, locking)?;
+                Value::Map(Vec::new())
+            }
+            "/api/EquipmentSell" => {
+                let array = |key: &str| -> Result<Vec<i64>, String> {
+                    request[key]
+                        .as_array()
+                        .ok_or_else(|| format!("invalid {key}"))?
+                        .iter()
+                        .map(|value| value.as_i64().ok_or_else(|| format!("invalid {key} item")))
+                        .collect()
+                };
+                let equipment_ids = array("personalEquipmentIds")?;
+                let material_ids = array("materialIds")?;
+                let amounts = array("useAmounts")?;
+                crate::equipment::sell(&mut db, owner_id, &equipment_ids, &material_ids, &amounts)?;
+                Value::Map(Vec::new())
             }
             "/api/EquipmentListFetch" => {
                 let player: i64 = db
@@ -955,6 +1006,29 @@ impl Game {
                     ])
                 }
             }
+            "/api/RaidQuestStart" => {
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|error| error.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+                let started = crate::raid_extra::start(&mut db, owner_id, &request, now)?;
+                // shortcut: raid start response is provisional until client response evidence is available.
+                Value::Map(vec![
+                    (
+                        Value::from("battleSessionToken"),
+                        Value::from(started.token),
+                    ),
+                    (Value::from("waveId"), Value::from(started.wave_id)),
+                ])
+            }
+            "/api/RaidQuestFinish" => {
+                crate::raid_extra::finish(&mut db, owner_id, &request)?;
+                // shortcut: raid rewards and finish response are not implemented.
+                Value::Map(Vec::new())
+            }
             "/api/BattleSessionFetch" => {
                 if !request["extraFetching"].is_nil()
                     && request["extraFetching"].as_bool().is_none()
@@ -964,40 +1038,7 @@ impl Game {
                 if request["extraFetching"].as_bool() == Some(true) {
                     return Err("extra drops not implemented".into());
                 }
-                let player: i64 = db
-                    .query_row(
-                        "SELECT id FROM players WHERE signature_id=?1",
-                        [signature],
-                        |r| r.get(0),
-                    )
-                    .map_err(|e| e.to_string())?;
-                let active: Option<(i64, String, i64, i64, i64, i64, i64)> = db.query_row(
-                    "SELECT id,token,episode_id,difficulty,party_id,wave_id,started_at FROM battle_sessions WHERE player_id=?1 AND status='active'",
-                    [player], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))
-                ).optional().map_err(|e| e.to_string())?;
-                if let Some((id, token, episode, difficulty, party, wave, started_at)) = active {
-                    // shortcut: provisional session fields and common rule until client behavior is verified.
-                    Value::Map(vec![
-                        (Value::from("started"), Value::from(true)),
-                        (
-                            Value::from("data"),
-                            Value::Map(vec![
-                                (Value::from("battleSessionUniqueId"), Value::from(id)),
-                                (Value::from("ownerUniqueId"), Value::from(player)),
-                                (Value::from("battleSessionToken"), Value::from(token)),
-                                (Value::from("waveId"), Value::from(wave)),
-                                (Value::from("battleRuleId"), Value::from(1)),
-                                (Value::from("partyUniqueId"), Value::from(party)),
-                                (Value::from("partyEntryJson"), Value::from("")),
-                                (Value::from("mainQuestEpisodeId"), Value::from(episode)),
-                                (Value::from("mainQuestDifficulty"), Value::from(difficulty)),
-                                (Value::from("sessionStartTime"), Value::from(started_at)),
-                            ]),
-                        ),
-                    ])
-                } else {
-                    Value::Map(vec![(Value::from("started"), Value::from(false))])
-                }
+                crate::battle::fetch_session_response(&db, owner_id)?
             }
             "/api/EventQuestSucceed" | "/api/EventQuestFail" => {
                 let player: i64 = db
@@ -1053,6 +1094,26 @@ impl Game {
                 crate::battle::finish(&mut db, player, token, outcome)?;
                 // shortcut: provisional response until the original finish response is verified.
                 Value::Map(Vec::new())
+            }
+            "/api/OwnerInfoFetch" => {
+                let mut response =
+                    crate::home::build_for_owner(&db, &self.contracts, path, owner_id)?;
+                let comment = crate::profile::fetch(&db, owner_id)?.comment;
+                let Value::Map(entries) = &mut response else {
+                    return Err("invalid OwnerInfoFetch response".into());
+                };
+                let Some((_, Value::Map(fields))) = entries
+                    .iter_mut()
+                    .find(|(key, _)| key.as_str() == Some("data"))
+                else {
+                    return Err("invalid OwnerInfoFetch data".into());
+                };
+                let value = fields
+                    .iter_mut()
+                    .find(|(key, _)| key.as_str() == Some("comment"))
+                    .ok_or("missing OwnerInfoFetch comment")?;
+                value.1 = Value::from(comment);
+                response
             }
             _ => match crate::home::build(&db, &self.contracts, path) {
                 Ok(value) => value,

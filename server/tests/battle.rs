@@ -194,6 +194,28 @@ fn quest_consumes_ap_refunds_failure_and_records_success_once() {
 }
 
 #[test]
+fn main_start_rejects_active_event_or_raid_before_spending_ap() {
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE players(id INTEGER PRIMARY KEY,ap INTEGER,max_ap INTEGER,ap_updated_at INTEGER);
+       CREATE TABLE parties(id INTEGER PRIMARY KEY,player_id INTEGER);
+       CREATE TABLE battle_sessions(id INTEGER PRIMARY KEY,player_id INTEGER,status TEXT);
+       CREATE TABLE event_quest_battle_sessions(id INTEGER PRIMARY KEY,owner_unique_id INTEGER,status TEXT);
+       CREATE TABLE raid_extra_sessions(id INTEGER PRIMARY KEY,owner_id INTEGER,status TEXT);
+       INSERT INTO players VALUES(1,10,20,0);
+       INSERT INTO parties VALUES(1,1);
+       INSERT INTO event_quest_battle_sessions VALUES(1,1,'active');").unwrap();
+    assert!(start(&mut db, 1, 101, 1, 1, 1000).is_err());
+    db.execute_batch("UPDATE event_quest_battle_sessions SET status='finished'; INSERT INTO raid_extra_sessions VALUES(2,1,'active');").unwrap();
+    assert!(start(&mut db, 1, 101, 1, 1, 1000).is_err());
+    assert_eq!(
+        db.query_row("SELECT ap FROM players WHERE id=1", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        10
+    );
+}
+
+#[test]
 fn reward_preview_uses_quest_wave_enemy_and_drop_masters_without_awarding() {
     use ayakashi_re::battle::preview_rewards;
     let db = Connection::open_in_memory().unwrap();

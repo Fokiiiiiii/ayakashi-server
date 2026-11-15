@@ -78,6 +78,7 @@ pub fn start(
         .map_err(|e| e.to_string())?;
     crate::raid_boss::ensure_schema(&tx)?;
     crate::items::initialize_schema(&tx)?;
+    crate::battle::ensure_no_active_session(&tx, owner)?;
     tx.execute_batch("CREATE TABLE IF NOT EXISTS raid_extra_sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(id BETWEEN 1 AND 2147483647),
         owner_id INTEGER NOT NULL, boss_id INTEGER NOT NULL, token TEXT NOT NULL UNIQUE,
@@ -103,21 +104,6 @@ pub fn start(
         .map_err(|e| e.to_string())?;
     if !party_ok {
         return Err("party not found".into());
-    }
-    for (table, column) in [
-        ("battle_sessions", "player_id"),
-        ("event_quest_battle_sessions", "owner_unique_id"),
-    ] {
-        let exists: bool = tx
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-                [table],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        if exists && tx.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE {column}=?1 AND status='active')"), [owner], |r| r.get::<_,bool>(0)).map_err(|e| e.to_string())? {
-            return Err("battle already active".into());
-        }
     }
     let wave_field = match difficulty {
         1 => "beginnerWaveId",
@@ -163,8 +149,14 @@ pub fn start(
         return Err("insufficient BP".into());
     }
     let token = uuid::Uuid::new_v4().to_string();
-    tx.execute("INSERT INTO raid_extra_sessions(owner_id,boss_id,token,party_id,wave_id,start_hp,started_at,status) VALUES(?1,?2,?3,?4,?5,?6,?7,'active')",params![owner,boss,token,party,wave,hp,now]).map_err(|e| e.to_string())?;
-    let id = tx.last_insert_rowid();
+    let id = crate::battle::next_session_id(&tx)?;
+    tx.execute("INSERT INTO raid_extra_sessions(id,owner_id,boss_id,token,party_id,wave_id,start_hp,started_at,status) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'active')",params![id,owner,boss,token,party,wave,hp,now]).map_err(|e| e.to_string())?;
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS raid_session_settings(session_id INTEGER PRIMARY KEY REFERENCES raid_extra_sessions(id),settings_id INTEGER NOT NULL)").map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO raid_session_settings(session_id,settings_id) VALUES (?1,?2)",
+        params![id, settings],
+    )
+    .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(StartedRaid {
         id,

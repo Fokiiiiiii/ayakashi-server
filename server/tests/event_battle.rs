@@ -403,6 +403,21 @@ fn event_quest_start_rejects_an_active_main_quest_battle() {
 }
 
 #[test]
+fn event_start_rejects_active_raid_without_spending_ap() {
+    let mut db = database(0, 0);
+    db.execute_batch(
+        "CREATE TABLE raid_extra_sessions(id INTEGER PRIMARY KEY, owner_id INTEGER, status TEXT);
+                      INSERT INTO raid_extra_sessions VALUES(1,1,'active');",
+    )
+    .unwrap();
+    assert!(ayakashi_re::event_battle::start(&mut db, 1, 500, 1, 9, 100).is_err());
+    let ap: i64 = db
+        .query_row("SELECT ap FROM players WHERE id=1", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(ap, 10);
+}
+
+#[test]
 fn event_quest_without_battle_group_uses_growth_and_quest_wave() {
     let mut db = database(-1, -1);
     let quest = master(&[

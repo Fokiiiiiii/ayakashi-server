@@ -390,6 +390,136 @@ fn equipment_and_rune_rewards_are_saved_and_fetchable_per_player() {
     );
 }
 
+fn setup_sale() -> Connection {
+    let (db, _) = setup();
+    db.execute_batch(
+        "ALTER TABLE players ADD COLUMN game_money INTEGER NOT NULL DEFAULT 100;
+         CREATE TABLE player_loadouts(player_id INTEGER NOT NULL, equipment_unique_id TEXT NOT NULL);
+         INSERT INTO player_equipments VALUES
+           (1,'1','1110001','1','0','0','0','1','0','0'),
+           (1,'2','1110001','1','0','1','0','1','0','0'),
+           (2,'3','1110001','1','0','0','0','1','0','0');
+         INSERT INTO player_equipment_materials(player_id,material_id,having_count) VALUES(1,201,5);"
+    ).unwrap();
+    for (name, records) in [
+        (
+            "eqm",
+            vec![
+                vec!["equipmentId", "equipmentKind", "equipmentSaleGroupId"],
+                vec!["1110001", "1", "1"],
+            ],
+        ),
+        (
+            "eqmm",
+            vec![vec!["materialId", "saleGroupId"], vec!["201", "4"]],
+        ),
+        (
+            "eqsam",
+            vec![
+                vec![
+                    "equipmentSaleGroupId",
+                    "limitBreakCount",
+                    "obtainedGameMoneyCount",
+                ],
+                vec!["1", "0", "50"],
+                vec!["1", "1", "100"],
+                vec!["4", "0", "3000"],
+            ],
+        ),
+    ] {
+        let value = Value::Array(
+            records
+                .into_iter()
+                .map(|row| Value::Array(row.into_iter().map(Value::from).collect()))
+                .collect(),
+        );
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &value).unwrap();
+        db.execute(
+            "INSERT OR REPLACE INTO master_cache(name,records_messagepack) VALUES(?1,?2)",
+            params![name, bytes],
+        )
+        .unwrap();
+    }
+    db
+}
+
+#[test]
+fn sell_credits_master_prices_and_reduces_only_owner_inventory() {
+    let mut db = setup_sale();
+    equipment::sell(&mut db, 1, &[(1_i64 << 32) | 1], &[201], &[2]).unwrap();
+    assert_eq!(
+        db.query_row("SELECT game_money FROM players WHERE id=1", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        6150
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT COUNT(*) FROM player_equipments WHERE player_id=1",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(db.query_row("SELECT having_count FROM player_equipment_materials WHERE player_id=1 AND material_id=201", [], |r| r.get::<_,i64>(0)).unwrap(), 3);
+    assert_eq!(
+        db.query_row(
+            "SELECT COUNT(*) FROM player_equipments WHERE player_id=2",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn sell_rejects_invalid_batches_and_rolls_back_every_change() {
+    let mut db = setup_sale();
+    let one = (1_i64 << 32) | 1;
+    assert!(equipment::sell(&mut db, 1, &[one], &[201], &[6]).is_err());
+    assert!(equipment::sell(&mut db, 1, &[one, one], &[], &[]).is_err());
+    assert!(equipment::sell(&mut db, 1, &[(1_i64 << 32) | 3], &[], &[]).is_err());
+    assert!(equipment::sell(&mut db, 1, &[(2_i64 << 32) | 1], &[], &[]).is_err());
+    assert!(equipment::sell(&mut db, 1, &[], &[201, 201], &[1, 1]).is_err());
+    db.execute(
+        "UPDATE player_equipments SET locking='1' WHERE player_id=1 AND equipment_unique_id='1'",
+        [],
+    )
+    .unwrap();
+    assert!(equipment::sell(&mut db, 1, &[one], &[], &[]).is_err());
+    equipment::change_locking(&mut db, 1, one, false).unwrap();
+    db.execute("INSERT INTO player_loadouts VALUES(1,'1')", [])
+        .unwrap();
+    assert!(equipment::sell(&mut db, 1, &[one], &[], &[]).is_err());
+    assert_eq!(
+        db.query_row("SELECT game_money FROM players WHERE id=1", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        100
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT COUNT(*) FROM player_equipments WHERE player_id=1",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT having_count FROM player_equipment_materials WHERE player_id=1",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        5
+    );
+}
+
 #[test]
 fn equipment_materials_are_master_validated_and_owner_scoped() {
     let (mut db, contracts) = setup();

@@ -235,6 +235,232 @@ pub fn preview_rewards(
     })
 }
 
+const SESSION_TABLES: [(&str, &str); 3] = [
+    ("battle_sessions", "player_id"),
+    ("event_quest_battle_sessions", "owner_unique_id"),
+    ("raid_extra_sessions", "owner_id"),
+];
+
+fn session_table_exists(db: &Connection, table: &str) -> Result<bool, String> {
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+        [table],
+        |r| r.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Call while holding an immediate write transaction.
+pub fn ensure_no_active_session(db: &Connection, owner: i64) -> Result<(), String> {
+    if owner <= 0 {
+        return Err("invalid owner".into());
+    }
+    for (table, column) in SESSION_TABLES {
+        if session_table_exists(db, table)? {
+            let active: bool = db.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE {column}=?1 AND status='active')"), [owner], |r| r.get(0)).map_err(|e| e.to_string())?;
+            if active {
+                return Err("battle already active".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Allocate and insert within the same immediate transaction.
+pub fn next_session_id(db: &Connection) -> Result<i64, String> {
+    db.execute_batch("CREATE TABLE IF NOT EXISTS battle_session_id_counter (
+        id INTEGER PRIMARY KEY CHECK(id=1), last_id INTEGER NOT NULL CHECK(last_id BETWEEN 0 AND 2147483647)
+    )").map_err(|e| e.to_string())?;
+    let mut max_id: i64 = db
+        .query_row(
+            "SELECT last_id FROM battle_session_id_counter WHERE id=1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .unwrap_or(0);
+    for (table, _) in SESSION_TABLES {
+        if session_table_exists(db, table)? {
+            let value: Option<i64> = db
+                .query_row(&format!("SELECT MAX(id) FROM {table}"), [], |r| r.get(0))
+                .map_err(|e| e.to_string())?;
+            max_id = max_id.max(value.unwrap_or(0));
+        }
+    }
+    if session_table_exists(db, "sqlite_sequence")? {
+        for (table, _) in SESSION_TABLES {
+            let value: Option<i64> = db
+                .query_row(
+                    "SELECT seq FROM sqlite_sequence WHERE name=?1",
+                    [table],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            max_id = max_id.max(value.unwrap_or(0));
+        }
+    }
+    let id = max_id
+        .checked_add(1)
+        .filter(|v| *v <= i32::MAX as i64)
+        .ok_or("battle session IDs exhausted")?;
+    db.execute("INSERT INTO battle_session_id_counter(id,last_id) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET last_id=excluded.last_id", [id]).map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+/// Build the session response using stored values; reject ambiguous legacy rows.
+pub fn fetch_session_response(db: &Connection, owner: i64) -> Result<Value, String> {
+    db.execute_batch("SAVEPOINT fetch_battle_session")
+        .map_err(|e| e.to_string())?;
+    let result = fetch_session_response_inner(db, owner);
+    match result {
+        Ok(value) => {
+            db.execute_batch("RELEASE fetch_battle_session")
+                .map_err(|e| e.to_string())?;
+            Ok(value)
+        }
+        Err(error) => {
+            db.execute_batch("ROLLBACK TO fetch_battle_session; RELEASE fetch_battle_session")
+                .map_err(|e| format!("{error}; rollback failed: {e}"))?;
+            Err(error)
+        }
+    }
+}
+
+fn fetch_session_response_inner(db: &Connection, owner: i64) -> Result<Value, String> {
+    if owner <= 0 {
+        return Err("invalid owner".into());
+    }
+    let mut sessions: Vec<(i64, String, i64, i64, i64, Vec<(&str, i64)>, &str)> = Vec::new();
+    if session_table_exists(db, "battle_sessions")? {
+        let mut q = db.prepare("SELECT id,token,party_id,wave_id,started_at,episode_id,difficulty FROM battle_sessions WHERE player_id=?1 AND status='active'").map_err(|e| e.to_string())?;
+        let rows = q
+            .query_map([owner], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    vec![
+                        ("mainQuestEpisodeId", r.get(5)?),
+                        ("mainQuestDifficulty", r.get(6)?),
+                    ],
+                    "battle_sessions",
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            sessions.push(row.map_err(|e| e.to_string())?);
+        }
+    }
+    if session_table_exists(db, "event_quest_battle_sessions")? {
+        let mut q = db.prepare("SELECT id,token,party_unique_id,wave_id,started_at,event_quest_id,event_quest_level_id FROM event_quest_battle_sessions WHERE owner_unique_id=?1 AND status='active'").map_err(|e| e.to_string())?;
+        let rows = q
+            .query_map([owner], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    vec![
+                        ("eventQuestId", r.get(5)?),
+                        ("eventQuestLevelId", r.get(6)?),
+                    ],
+                    "event_quest_battle_sessions",
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            sessions.push(row.map_err(|e| e.to_string())?);
+        }
+    }
+    if session_table_exists(db, "raid_extra_sessions")? {
+        let mut q = db.prepare("SELECT id,token,party_id,wave_id,started_at,boss_id FROM raid_extra_sessions WHERE owner_id=?1 AND status='active'").map_err(|e| e.to_string())?;
+        let rows = q
+            .query_map([owner], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (id, token, party, wave, time, boss) = row.map_err(|e| e.to_string())?;
+            if !session_table_exists(db, "raid_session_settings")? {
+                return Err("raid session settings unavailable".into());
+            }
+            let (kind,settings): (String,i64) = db.query_row("SELECT b.raid_quest_kind,t.settings_id FROM raid_boss_client_state s JOIN raid_quest_bosses b ON b.raid_quest_boss_unique_id=s.legacy_id JOIN raid_session_settings t ON t.session_id=?1 WHERE s.client_id=?2 AND b.owner_unique_id=?3",params![id,boss,owner],|r| Ok((r.get(0)?,r.get(1)?))).optional().map_err(|e| e.to_string())?.ok_or("raid session metadata unavailable")?;
+            let kind: i64 = kind.parse().map_err(|_| "invalid saved raid kind")?;
+            sessions.push((
+                id,
+                token,
+                party,
+                wave,
+                time,
+                vec![
+                    ("raidQuestKind", kind),
+                    ("raidQuestBossUniqueId", boss),
+                    ("raidQuestBattleSettingsId", settings),
+                ],
+                "raid_extra_sessions",
+            ));
+        }
+    }
+    if sessions.len() > 1 {
+        return Err("multiple active battle sessions".into());
+    }
+    let Some((id, token, party, wave, time, extra, source)) = sessions.pop() else {
+        return Ok(Value::Map(vec![(
+            Value::from("started"),
+            Value::from(false),
+        )]));
+    };
+    if !(1..=i32::MAX as i64).contains(&id) {
+        return Err("invalid battle session id".into());
+    }
+    for (table, _) in SESSION_TABLES {
+        if table != source && session_table_exists(db, table)? {
+            let collision: bool = db
+                .query_row(
+                    &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=?1)"),
+                    [id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            if collision {
+                return Err("ambiguous legacy battle session id".into());
+            }
+        }
+    }
+    // shortcut: battleRuleId and partyEntryJson follow the existing response until client evidence is available.
+    let mut data = vec![
+        (Value::from("battleSessionUniqueId"), Value::from(id)),
+        (Value::from("ownerUniqueId"), Value::from(owner)),
+        (Value::from("battleSessionToken"), Value::from(token)),
+        (Value::from("waveId"), Value::from(wave)),
+        (Value::from("battleRuleId"), Value::from(1)),
+        (Value::from("partyUniqueId"), Value::from(party)),
+        (Value::from("partyEntryJson"), Value::from("")),
+        (Value::from("sessionStartTime"), Value::from(time)),
+    ];
+    data.extend(
+        extra
+            .into_iter()
+            .map(|(k, v)| (Value::from(k), Value::from(v))),
+    );
+    Ok(Value::Map(vec![
+        (Value::from("started"), Value::from(true)),
+        (Value::from("data"), Value::Map(data)),
+    ]))
+}
+
 pub fn start(
     db: &mut Connection,
     player: i64,
@@ -252,7 +478,10 @@ pub fn start(
         3 => ("advancedMainQuestId", 4),
         _ => return Err("unsupported difficulty".into()),
     };
-    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    ensure_no_active_session(&tx, player)?;
     let exists: bool = tx
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM parties WHERE id=?1 AND player_id=?2)",
@@ -262,16 +491,6 @@ pub fn start(
         .map_err(|e| e.to_string())?;
     if !exists {
         return Err("party not found".into());
-    }
-    let active: bool = tx
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM battle_sessions WHERE player_id=?1 AND status='active')",
-            [player],
-            |r| r.get(0),
-        )
-        .map_err(|e| e.to_string())?;
-    if active {
-        return Err("battle already active".into());
     }
     let progress: i64 = tx
         .query_row(
@@ -331,7 +550,8 @@ pub fn start(
     .map_err(|e| e.to_string())?;
     tx.execute("INSERT INTO quest_progress(player_id,episode_id,status) VALUES (?1,?2,?3) ON CONFLICT(player_id,episode_id) DO UPDATE SET status=status | excluded.status",params![player,episode,tried]).map_err(|e|e.to_string())?;
     let token = Uuid::new_v4().to_string();
-    tx.execute("INSERT INTO battle_sessions(player_id,token,episode_id,difficulty,party_id,wave_id,ap_cost,status,started_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'active',?8)",params![player,token,episode,difficulty,party,wave,cost,now]).map_err(|e|e.to_string())?;
+    let id = next_session_id(&tx)?;
+    tx.execute("INSERT INTO battle_sessions(id,player_id,token,episode_id,difficulty,party_id,wave_id,ap_cost,status,started_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'active',?9)",params![id,player,token,episode,difficulty,party,wave,cost,now]).map_err(|e|e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(StartedBattle {
         token,

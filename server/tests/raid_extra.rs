@@ -1,4 +1,4 @@
-use ayakashi_re::items;
+use ayakashi_re::{battle, items};
 use rmpv::{encode::write_value, Value};
 use rusqlite::{params, Connection};
 
@@ -104,6 +104,19 @@ fn start_and_finish_are_owner_scoped_and_do_not_apply_damage_twice() {
         (1, 500573, 11, 1)
     );
     assert_eq!(items::current_bp(&db, 1).unwrap(), 7);
+    let fetched = battle::fetch_session_response(&db, 1).unwrap();
+    assert_eq!(
+        fetched["data"]["battleSessionUniqueId"].as_i64(),
+        Some(started.id)
+    );
+    assert_eq!(
+        fetched["data"]["raidQuestBattleSettingsId"].as_i64(),
+        Some(1)
+    );
+    assert_eq!(
+        fetched["data"]["battleSessionToken"].as_str(),
+        Some(started.token.as_str())
+    );
     assert!(raid_extra::start(&mut db, 1, &start_request(1, 11), 1).is_err());
     assert_eq!(items::current_bp(&db, 1).unwrap(), 7);
     let finish = finish_request(&started.token, 700000);
@@ -133,4 +146,18 @@ fn changed_hp_and_insufficient_bp_roll_back() {
     assert!(raid_extra::finish(&mut db, 1, &finish_request(&started.token, 100)).is_err());
     let (hp,status):(i64,String)=db.query_row("SELECT s.remaining_hp,e.status FROM raid_boss_client_state s JOIN raid_extra_sessions e ON e.boss_id=s.client_id",[],|r| Ok((r.get(0)?,r.get(1)?))).unwrap();
     assert_eq!((hp, status), (500000, "active".to_owned()));
+}
+
+#[test]
+fn raid_start_rejects_existing_main_or_event_without_spending_bp() {
+    let mut db = setup();
+    items::initialize_schema(&db).unwrap();
+    db.execute_batch("CREATE TABLE battle_sessions(id INTEGER PRIMARY KEY,player_id INTEGER,status TEXT);
+        CREATE TABLE event_quest_battle_sessions(id INTEGER PRIMARY KEY,owner_unique_id INTEGER,status TEXT);
+        INSERT INTO battle_sessions VALUES(1,1,'active');").unwrap();
+    assert!(raid_extra::start(&mut db, 1, &start_request(1, 11), 1).is_err());
+    assert_eq!(items::current_bp(&db, 1).unwrap(), 10);
+    db.execute_batch("UPDATE battle_sessions SET status='finished'; INSERT INTO event_quest_battle_sessions VALUES(2,1,'active');").unwrap();
+    assert!(raid_extra::start(&mut db, 1, &start_request(1, 11), 1).is_err());
+    assert_eq!(items::current_bp(&db, 1).unwrap(), 10);
 }

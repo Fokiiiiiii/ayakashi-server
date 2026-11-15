@@ -564,19 +564,7 @@ pub fn start(
     tx.execute_batch(PROGRESS_TABLE)
         .map_err(|e| e.to_string())?;
     tx.execute_batch(SESSION_TABLE).map_err(|e| e.to_string())?;
-    let has_main_sessions: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='battle_sessions')",
-        [], |r| r.get(0),
-    ).map_err(|e| e.to_string())?;
-    if has_main_sessions {
-        let main_active: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM battle_sessions WHERE player_id=?1 AND status='active')",
-            [player_id], |r| r.get(0),
-        ).map_err(|e| e.to_string())?;
-        if main_active {
-            return Err("battle already active".into());
-        }
-    }
+    crate::battle::ensure_no_active_session(&tx, player_id)?;
     let party_exists: bool = tx
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM parties WHERE id=?1 AND player_id=?2)",
@@ -586,13 +574,6 @@ pub fn start(
         .map_err(|e| e.to_string())?;
     if !party_exists {
         return Err("party not found".into());
-    }
-    let active: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM event_quest_battle_sessions WHERE owner_unique_id=?1 AND status='active')",
-        [player_id], |r| r.get(0),
-    ).map_err(|e| e.to_string())?;
-    if active {
-        return Err("event battle already active".into());
     }
     let daily_count: i64 = tx
         .query_row(
@@ -629,10 +610,11 @@ pub fn start(
         params![player_id, event_quest_id, event_quest_level_id, day],
     ).map_err(|e| e.to_string())?;
     let token = Uuid::new_v4().to_string();
+    let id = crate::battle::next_session_id(&tx)?;
     tx.execute(
-        "INSERT INTO event_quest_battle_sessions(owner_unique_id,token,event_quest_id,event_quest_level_id,party_unique_id,wave_id,ap_cost,status,started_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,'active',?8)",
-        params![player_id, token, event_quest_id, event_quest_level_id, party_unique_id, wave_id, ap_cost, now],
+        "INSERT INTO event_quest_battle_sessions(id,owner_unique_id,token,event_quest_id,event_quest_level_id,party_unique_id,wave_id,ap_cost,status,started_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'active',?9)",
+        params![id, player_id, token, event_quest_id, event_quest_level_id, party_unique_id, wave_id, ap_cost, now],
     ).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(StartedEventBattle { token, wave_id })

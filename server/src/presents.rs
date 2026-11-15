@@ -6,29 +6,61 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RewardGrant {
     pub present_unique_id: i64,
+    pub present_history_unique_id: i64,
     pub reward_kind: i64,
     pub reward_id: i64,
     pub amount: i64,
 }
 
 pub fn initialize_schema(db: &Connection) -> Result<(), String> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS player_presents (
-            present_unique_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            owner_unique_id INTEGER NOT NULL REFERENCES players(id),
-            reward_kind INTEGER NOT NULL,
-            reward_id INTEGER NOT NULL,
-            reward_amount INTEGER NOT NULL CHECK(reward_amount > 0),
-            description TEXT NOT NULL,
-            distribution_time INTEGER NOT NULL CHECK(distribution_time >= 0),
-            receivable_term INTEGER NOT NULL CHECK(receivable_term >= 0),
-            received_time INTEGER,
-            received_number INTEGER NOT NULL DEFAULT 0 CHECK(received_number IN (0, 1)),
-            CHECK((received_time IS NULL AND received_number = 0) OR
-                  (received_time IS NOT NULL AND received_number = 1))
-        );",
-    )
-    .map_err(|error| error.to_string())
+    db.execute_batch("SAVEPOINT present_schema")
+        .map_err(|e| e.to_string())?;
+    let result = (|| -> Result<(), String> {
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS player_presents (
+                present_unique_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_unique_id INTEGER NOT NULL REFERENCES players(id),
+                reward_kind INTEGER NOT NULL,
+                reward_id INTEGER NOT NULL,
+                reward_amount INTEGER NOT NULL CHECK(reward_amount > 0),
+                description TEXT NOT NULL,
+                distribution_time INTEGER NOT NULL CHECK(distribution_time >= 0),
+                receivable_term INTEGER NOT NULL CHECK(receivable_term >= 0),
+                received_time INTEGER,
+                received_number INTEGER NOT NULL DEFAULT 0 CHECK(received_number IN (0, 1)),
+                CHECK((received_time IS NULL AND received_number = 0) OR
+                      (received_time IS NOT NULL AND received_number = 1))
+            );",
+        )
+        .map_err(|e| e.to_string())?;
+        let exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='player_present_history')",
+            [], |row| row.get(0),
+        ).map_err(|e| e.to_string())?;
+        if !exists {
+            // Preserve IDs already exposed by the old history list.
+            db.execute_batch(
+                "CREATE TABLE player_present_history (
+                    history_id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(history_id BETWEEN 1 AND 2147483647),
+                    present_id INTEGER NOT NULL UNIQUE REFERENCES player_presents(present_unique_id)
+                );
+                INSERT INTO player_present_history(history_id, present_id)
+                SELECT present_unique_id, present_unique_id FROM player_presents
+                WHERE received_time IS NOT NULL ORDER BY present_unique_id;",
+            ).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => db
+            .execute_batch("RELEASE present_schema")
+            .map_err(|e| e.to_string()),
+        Err(error) => {
+            db.execute_batch("ROLLBACK TO present_schema; RELEASE present_schema")
+                .map_err(|e| format!("{error}; rollback failed: {e}"))?;
+            Err(error)
+        }
+    }
 }
 
 pub fn issue(
@@ -116,12 +148,12 @@ pub fn build_list(
     let mut history = Vec::new();
     let mut statement = db
         .prepare(
-            "SELECT present_unique_id, reward_kind, reward_id, reward_amount, description,
-                    distribution_time, receivable_term, received_time, received_number
-             FROM player_presents
-             WHERE owner_unique_id=?1
-             ORDER BY CASE WHEN received_time IS NULL THEN 0 ELSE 1 END,
-                      COALESCE(received_time, distribution_time), present_unique_id",
+            "SELECT p.present_unique_id, p.reward_kind, p.reward_id, p.reward_amount, p.description,
+                    p.distribution_time, p.receivable_term, p.received_time, p.received_number, h.history_id
+             FROM player_presents p LEFT JOIN player_present_history h ON h.present_id=p.present_unique_id
+             WHERE p.owner_unique_id=?1
+             ORDER BY CASE WHEN p.received_time IS NULL THEN 0 ELSE 1 END,
+                      COALESCE(p.received_time, p.distribution_time), p.present_unique_id",
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
@@ -136,12 +168,23 @@ pub fn build_list(
                 row.get::<_, i64>(6)?,
                 row.get::<_, Option<i64>>(7)?,
                 row.get::<_, i64>(8)?,
+                row.get::<_, Option<i64>>(9)?,
             ))
         })
         .map_err(|error| error.to_string())?;
     for row in rows {
-        let (id, kind, reward_id, amount, description, distributed, term, received, number) =
-            row.map_err(|error| error.to_string())?;
+        let (
+            id,
+            kind,
+            reward_id,
+            amount,
+            description,
+            distributed,
+            term,
+            received,
+            number,
+            history_id,
+        ) = row.map_err(|error| error.to_string())?;
         let mut values = vec![
             Value::from(id.to_string()),
             Value::from(player_id.to_string()),
@@ -152,6 +195,7 @@ pub fn build_list(
             Value::from(distributed.to_string()),
         ];
         if let Some(received) = received {
+            values[0] = Value::from(history_id.ok_or("missing present history ID")?.to_string());
             values.push(Value::from(received.to_string()));
             values.push(Value::from(number.to_string()));
             history.push(Value::Array(values));
@@ -219,6 +263,12 @@ pub fn receive_at(
         if received.is_some() {
             continue;
         }
+        tx.execute(
+            "INSERT INTO player_present_history(present_id) VALUES(?1)",
+            [id],
+        )
+        .map_err(|error| error.to_string())?;
+        let history_id = tx.last_insert_rowid();
         apply_reward(&tx, player_id, kind, reward_id, amount)?;
         // Assumption: a single stored gift row contributes one received unit.
         let updated = tx
@@ -233,6 +283,7 @@ pub fn receive_at(
         }
         granted.push(RewardGrant {
             present_unique_id: id,
+            present_history_unique_id: history_id,
             reward_kind: kind,
             reward_id,
             amount,

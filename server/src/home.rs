@@ -91,6 +91,15 @@ fn value(schema: &Schema, field: &str, name: &str, tutorial: i64) -> Result<Valu
 }
 
 pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, String> {
+    build_for_owner(db, contracts, path, 1)
+}
+
+pub fn build_for_owner(
+    db: &Connection,
+    contracts: &Schema,
+    path: &str,
+    owner_id: i64,
+) -> Result<Value, String> {
     let schema = contracts.get(path).ok_or("unknown endpoint")?;
     if matches!(
         path,
@@ -109,8 +118,12 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
     }
     let (name, tutorial): (String, i64) = db
         .query_row(
-            "SELECT name,tutorial_step FROM players WHERE id=1",
-            [],
+            "SELECT name,tutorial_step FROM players WHERE id=?1",
+            [if path == "/api/OwnerInfoFetch" {
+                owner_id
+            } else {
+                1
+            }],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(|e| e.to_string())?;
@@ -200,14 +213,14 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
         }
     }
     if path == "/api/OwnerInfoFetch" {
-        let user_level = crate::player_progress::current_user_level(db, 1)?;
+        let user_level = crate::player_progress::current_user_level(db, owner_id)?;
         db.execute(
-            "UPDATE players SET max_ap=?1 WHERE id=1 AND max_ap<>?1",
-            [user_level.max_ap],
+            "UPDATE players SET max_ap=?1 WHERE id=?2 AND max_ap<>?1",
+            rusqlite::params![user_level.max_ap, owner_id],
         )
         .map_err(|error| error.to_string())?;
         let (ap, max_ap, updated, units, background, stones, money): (i64, i64, i64, i64, i64, i64, i64) = db.query_row(
-            "SELECT ap,max_ap,ap_updated_at,(SELECT count(*) FROM units WHERE player_id=1),selected_background_id,free_stones,game_money FROM players WHERE id=1", [],
+            "SELECT ap,max_ap,ap_updated_at,(SELECT count(*) FROM units WHERE player_id=?1),selected_background_id,free_stones,game_money FROM players WHERE id=?1", [owner_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
         ).map_err(|e| e.to_string())?;
         if ap < 0 || max_ap < 0 || updated < 0 {
@@ -215,8 +228,8 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
         }
         let experience: Option<Vec<u8>> = db
             .query_row(
-                "SELECT value FROM player_features WHERE player_id=1 AND feature='user_experience'",
-                [],
+                "SELECT value FROM player_features WHERE player_id=?1 AND feature='user_experience'",
+                [owner_id],
                 |row| row.get(0),
             )
             .optional()
@@ -245,13 +258,13 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
         };
         let current = ap.checked_add(restored).ok_or("AP overflow")?;
         let recovery_time = updated.saturating_add(restored * 180);
-        let (selected_alias, selected_alias_count) = crate::alias::settings(db, 1)?;
-        let guild_id = crate::guild_organize::fetch_belonging_guild_unique_id(db, 1)?;
-        let bp = crate::items::current_bp(db, 1)?;
+        let (selected_alias, selected_alias_count) = crate::alias::settings(db, owner_id)?;
+        let guild_id = crate::guild_organize::fetch_belonging_guild_unique_id(db, owner_id)?;
+        let bp = crate::items::current_bp(db, owner_id)?;
         let galleries: i64 = db
             .query_row(
-                "SELECT count(*) FROM player_galleries WHERE player_id=1",
-                [],
+                "SELECT count(*) FROM player_galleries WHERE player_id=?1",
+                [owner_id],
                 |row| row.get(0),
             )
             .map_err(|e| e.to_string())?;
@@ -261,6 +274,11 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
             {
                 for (key, val) in fields {
                     match key.as_str() {
+                        Some("ownerUniqueId" | "userSearchId") => {
+                            *val = Value::from(owner_id.to_string())
+                        }
+                        // shortcut: last used party is not stored; use zero for other owners until tracked.
+                        Some("lastUsedPartyUniqueId") if owner_id != 1 => *val = Value::from("0"),
                         Some("ap") => *val = Value::from(current.to_string()),
                         Some("bp") => *val = Value::from(bp.to_string()),
                         Some("freePaymentStoneCount") => *val = Value::from(stones.to_string()),
