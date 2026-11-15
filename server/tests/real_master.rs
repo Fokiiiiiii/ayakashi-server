@@ -1,4 +1,4 @@
-use ayakashi_re::{equipment, roster};
+use ayakashi_re::{equipment, event_story, roster, scenario, unlocks};
 use rusqlite::{Connection, OpenFlags};
 
 fn database_with_read_only_master() -> Connection {
@@ -75,4 +75,28 @@ fn real_master_drives_roster_and_equipment_for_synthetic_player() {
     assert_eq!(weapons[0][1].as_str(), Some("1"));
     assert_eq!(weapons[0][2].as_str(), Some("1110001"));
     assert!(equipment["armorDatas"].as_array().unwrap().is_empty());
+}
+
+#[test]
+#[ignore = "requires local data/ayakashi-private.sqlite; attached read-only"]
+fn story_and_unlock_records_match_the_read_only_real_master() {
+    let mut db = database_with_read_only_master();
+    scenario::record_harem_browse(&mut db, 1, 100011, 1).unwrap();
+    assert!(scenario::record_harem_browse(&mut db, 1, 501, 1).is_err());
+    event_story::set_progress_count(&mut db, 1, 501, 1).unwrap();
+    assert!(event_story::set_progress_count(&mut db, 1, i32::MAX as i64, 1).is_err());
+
+    let bytes: Vec<u8> = db
+        .query_row(
+            "SELECT records_messagepack FROM master_cache WHERE name='maqem'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let records = rmpv::decode::read_value(&mut std::io::Cursor::new(bytes)).unwrap();
+    let unlocked = unlocks::unlock_main_quest_episode_prerequisites(21, &records).unwrap();
+    assert_eq!(
+        unlocked.as_array().unwrap().len(),
+        records.as_array().unwrap().len()
+    );
 }

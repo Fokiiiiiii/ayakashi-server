@@ -38,6 +38,36 @@ fn setup() -> (Connection, serde_json::Value) {
         [packed],
     )
     .unwrap();
+    let material_master = Value::Array(vec![
+        Value::Array(vec![
+            Value::from("materialId"),
+            Value::from("resourceId"),
+            Value::from("equipmentKind"),
+            Value::from("detailKind"),
+            Value::from("materialKind"),
+        ]),
+        Value::Array(vec![
+            Value::from("101"),
+            Value::from("319"),
+            Value::from("1"),
+            Value::from("0"),
+            Value::from("4"),
+        ]),
+        Value::Array(vec![
+            Value::from("201"),
+            Value::from("90"),
+            Value::from("1"),
+            Value::from("0"),
+            Value::from("3"),
+        ]),
+    ]);
+    let mut packed = Vec::new();
+    write_value(&mut packed, &material_master).unwrap();
+    db.execute(
+        "INSERT INTO master_cache(name, records_messagepack) VALUES('eqmm', ?1)",
+        [packed],
+    )
+    .unwrap();
     let contracts = serde_json::from_str(include_str!("../contracts/home.json")).unwrap();
     (db, contracts)
 }
@@ -358,6 +388,61 @@ fn equipment_and_rune_rewards_are_saved_and_fetchable_per_player() {
         field(&other_player, "datas").as_array().unwrap()[0][3].as_str(),
         Some("7")
     );
+}
+
+#[test]
+fn equipment_materials_are_master_validated_and_owner_scoped() {
+    let (mut db, contracts) = setup();
+    let tx = db.transaction().unwrap();
+    equipment::grant_material(&tx, 1, 101, 3).unwrap();
+    equipment::grant_material(&tx, 1, 101, 2).unwrap();
+    equipment::grant_material(&tx, 2, 101, 7).unwrap();
+    assert!(equipment::grant_material(&tx, 1, 999_999, 1).is_err());
+    assert!(equipment::grant_material(&tx, 1, 101, i64::MAX).is_err());
+    tx.commit().unwrap();
+
+    let materials = equipment::build_material_list(&db, &contracts, 1).unwrap();
+    assert_eq!(
+        strings(field(&materials, "header")),
+        vec![
+            Some("materialUniqueId"),
+            Some("ownerUniqueId"),
+            Some("materialId"),
+            Some("havingCount"),
+        ]
+    );
+    assert_eq!(
+        field(&materials, "datas").as_array().unwrap(),
+        &[Value::Array(
+            ["1", "1", "101", "5"]
+                .into_iter()
+                .map(Value::from)
+                .collect()
+        )]
+    );
+    let other_player = equipment::build_material_list(&db, &contracts, 2).unwrap();
+    assert_eq!(
+        field(&other_player, "datas").as_array().unwrap()[0][3].as_str(),
+        Some("7")
+    );
+}
+
+#[test]
+fn equipment_material_list_rejects_invalid_owner_contract_and_master_rows() {
+    let (db, mut contracts) = setup();
+    assert!(equipment::build_material_list(&db, &contracts, 0).is_err());
+    contracts["/api/EquipmentMaterialListFetch"]["fields"]["header"]["fields"][0] =
+        serde_json::Value::String("wrong".into());
+    assert!(equipment::build_material_list(&db, &contracts, 1).is_err());
+
+    let (db, contracts) = setup();
+    db.execute(
+        "INSERT INTO player_equipment_materials(player_id,material_id,having_count)
+         VALUES(1,999999,1)",
+        [],
+    )
+    .unwrap();
+    assert!(equipment::build_material_list(&db, &contracts, 1).is_err());
 }
 
 #[test]

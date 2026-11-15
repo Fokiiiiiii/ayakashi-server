@@ -28,8 +28,14 @@ const ENCHANT_HEADER: &[&str] = &[
     "originRecipeTransferUniqueId",
 ];
 const RUNE_HEADER: &[&str] = &["runeUniqueId", "ownerUniqueId", "runeId", "havingCount"];
+const EQUIPMENT_MATERIAL_HEADER: &[&str] = &[
+    "materialUniqueId",
+    "ownerUniqueId",
+    "materialId",
+    "havingCount",
+];
 
-/// Creates the owner-scoped inventory tables used by EquipmentListFetch and RuneListFetch.
+/// Creates the owner-scoped inventory tables used by equipment and Rune list APIs.
 pub fn initialize_schema(db: &Connection) -> Result<(), String> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS player_equipments (
@@ -67,6 +73,13 @@ pub fn initialize_schema(db: &Connection) -> Result<(), String> {
             rune_id INTEGER NOT NULL CHECK(rune_id > 0),
             having_count INTEGER NOT NULL CHECK(having_count > 0),
             UNIQUE(player_id, rune_id)
+        );
+        CREATE TABLE IF NOT EXISTS player_equipment_materials (
+            material_unique_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            material_id INTEGER NOT NULL CHECK(material_id > 0),
+            having_count INTEGER NOT NULL CHECK(having_count > 0),
+            UNIQUE(player_id, material_id)
         );",
     )
     .map_err(|e| e.to_string())
@@ -263,6 +276,45 @@ pub fn grant_rune(
     Ok(())
 }
 
+/// Adds EquipmentMaterial counts after validating the material against the real master.
+pub fn grant_material(
+    tx: &Transaction<'_>,
+    player_id: i64,
+    material_id: i64,
+    amount: i64,
+) -> Result<(), String> {
+    if player_id <= 0 || material_id <= 0 || amount <= 0 {
+        return Err("invalid equipment material reward".into());
+    }
+    if !equipment_material_ids(tx)?.contains_key(&material_id.to_string()) {
+        return Err("equipment material ID missing from master data".into());
+    }
+    let player_exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM players WHERE id=?1)",
+            [player_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !player_exists {
+        return Err("equipment material reward owner not found".into());
+    }
+    let changed = tx
+        .execute(
+            "INSERT INTO player_equipment_materials(player_id,material_id,having_count)
+             VALUES(?1,?2,?3)
+             ON CONFLICT(player_id,material_id) DO UPDATE
+             SET having_count=player_equipment_materials.having_count+excluded.having_count
+             WHERE player_equipment_materials.having_count<=9223372036854775807-excluded.having_count",
+            rusqlite::params![player_id, material_id, amount],
+        )
+        .map_err(|e| e.to_string())?;
+    if changed != 1 {
+        return Err("equipment material count overflow".into());
+    }
+    Ok(())
+}
+
 /// Builds RuneListFetch rows for one local player.
 pub fn build_rune_list(
     db: &Connection,
@@ -300,6 +352,60 @@ pub fn build_rune_list(
                 unique_id.to_string(),
                 player_id.to_string(),
                 rune_id.to_string(),
+                count.to_string(),
+            ]
+            .into_iter()
+            .map(Value::from)
+            .collect(),
+        ));
+    }
+    Ok(Value::Map(vec![
+        (Value::from("header"), Value::Array(header)),
+        (Value::from("datas"), Value::Array(datas)),
+    ]))
+}
+
+/// Builds EquipmentMaterialListFetch rows for one local player.
+pub fn build_material_list(
+    db: &Connection,
+    contracts: &serde_json::Value,
+    player_id: i64,
+) -> Result<Value, String> {
+    if player_id <= 0 {
+        return Err("invalid player ID".into());
+    }
+    let fields = contracts
+        .get("/api/EquipmentMaterialListFetch")
+        .and_then(|value| value.get("fields"))
+        .ok_or("missing equipment material contract")?;
+    let header = contract_header(fields, "header", EQUIPMENT_MATERIAL_HEADER)?;
+    let master_ids = equipment_material_ids(db)?;
+    let mut query = db
+        .prepare(
+            "SELECT material_unique_id,material_id,having_count
+             FROM player_equipment_materials WHERE player_id=?1 ORDER BY material_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = query
+        .query_map([player_id], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut datas = Vec::new();
+    for row in rows {
+        let (unique_id, material_id, count) = row.map_err(|e| e.to_string())?;
+        if !master_ids.contains_key(&material_id.to_string()) {
+            return Err("equipment material ID missing from master data".into());
+        }
+        datas.push(Value::Array(
+            [
+                unique_id.to_string(),
+                player_id.to_string(),
+                material_id.to_string(),
                 count.to_string(),
             ]
             .into_iter()
@@ -364,6 +470,45 @@ pub fn change_locking(
         return Err("equipment not found or not owned".into());
     }
     tx.commit().map_err(|e| e.to_string())
+}
+
+fn equipment_material_ids(db: &Connection) -> Result<HashMap<String, ()>, String> {
+    let bytes: Option<Vec<u8>> = db
+        .query_row(
+            "SELECT records_messagepack FROM master_cache WHERE name='eqmm'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let bytes = bytes.ok_or("missing equipment material master data")?;
+    let records = rmpv::decode::read_value(&mut Cursor::new(bytes))
+        .map_err(|e| e.to_string())?
+        .as_array()
+        .cloned()
+        .ok_or("invalid equipment material master data")?;
+    let header = records
+        .first()
+        .and_then(Value::as_array)
+        .ok_or("missing equipment material master header")?;
+    let material_id = header
+        .iter()
+        .position(|field| field.as_str() == Some("materialId"))
+        .ok_or("missing equipment material ID field")?;
+    let mut result = HashMap::new();
+    for record in records.iter().skip(1) {
+        let record = record
+            .as_array()
+            .ok_or("invalid equipment material master row")?;
+        let id = record
+            .get(material_id)
+            .and_then(Value::as_str)
+            .ok_or("invalid equipment material master ID")?;
+        if result.insert(id.to_owned(), ()).is_some() {
+            return Err("duplicate equipment material master ID".into());
+        }
+    }
+    Ok(result)
 }
 
 fn equipment_kinds(db: &Connection) -> Result<HashMap<String, String>, String> {

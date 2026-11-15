@@ -92,7 +92,15 @@ fn value(schema: &Schema, field: &str, name: &str, tutorial: i64) -> Result<Valu
 
 pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, String> {
     let schema = contracts.get(path).ok_or("unknown endpoint")?;
-    if matches!(path, "/api/BoxGachaBuyRecordFetch" | "/api/GachaBuyRecordFetch" | "/api/GachaPickUpFetch" | "/api/GachaPointListFetch" | "/api/GachaSimulationProgressFetch" | "/api/GachaTicketListFetch") {
+    if matches!(
+        path,
+        "/api/BoxGachaBuyRecordFetch"
+            | "/api/GachaBuyRecordFetch"
+            | "/api/GachaPickUpFetch"
+            | "/api/GachaPointListFetch"
+            | "/api/GachaSimulationProgressFetch"
+            | "/api/GachaTicketListFetch"
+    ) {
         return crate::gacha::progress(db, contracts, path, 1);
     }
     // shortcut: Fetch schemas describe only the empty local state until each subsystem is implemented.
@@ -192,6 +200,12 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
         }
     }
     if path == "/api/OwnerInfoFetch" {
+        let user_level = crate::player_progress::current_user_level(db, 1)?;
+        db.execute(
+            "UPDATE players SET max_ap=?1 WHERE id=1 AND max_ap<>?1",
+            [user_level.max_ap],
+        )
+        .map_err(|error| error.to_string())?;
         let (ap, max_ap, updated, units, background, stones, money): (i64, i64, i64, i64, i64, i64, i64) = db.query_row(
             "SELECT ap,max_ap,ap_updated_at,(SELECT count(*) FROM units WHERE player_id=1),selected_background_id,free_stones,game_money FROM players WHERE id=1", [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
@@ -231,6 +245,16 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
         };
         let current = ap.checked_add(restored).ok_or("AP overflow")?;
         let recovery_time = updated.saturating_add(restored * 180);
+        let (selected_alias, selected_alias_count) = crate::alias::settings(db, 1)?;
+        let guild_id = crate::guild_organize::fetch_belonging_guild_unique_id(db, 1)?;
+        let bp = crate::items::current_bp(db, 1)?;
+        let galleries: i64 = db
+            .query_row(
+                "SELECT count(*) FROM player_galleries WHERE player_id=1",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
         if let Value::Map(ref mut entries) = response {
             if let Some((_, Value::Map(fields))) =
                 entries.iter_mut().find(|(k, _)| k.as_str() == Some("data"))
@@ -238,11 +262,19 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
                 for (key, val) in fields {
                     match key.as_str() {
                         Some("ap") => *val = Value::from(current.to_string()),
+                        Some("bp") => *val = Value::from(bp.to_string()),
                         Some("freePaymentStoneCount") => *val = Value::from(stones.to_string()),
                         Some("gameMoneyCount") => *val = Value::from(money.to_string()),
+                        Some("belongingGuildUniqueId") => *val = Value::from(guild_id.clone()),
+                        Some("settingsAliasId") => *val = Value::from(selected_alias.to_string()),
+                        Some("settingsAliasCount") => {
+                            *val = Value::from(selected_alias_count.to_string())
+                        }
                         Some("userExperience") => *val = Value::from(experience.to_string()),
+                        Some("userLevelId") => *val = Value::from(user_level.level_id.to_string()),
                         Some("lastApRecoveryTime") => *val = Value::from(recovery_time),
                         Some("havingUnitCount") => *val = Value::from(units.to_string()),
+                        Some("havingGalleryCount") => *val = Value::from(galleries.to_string()),
                         Some("selectedMyPageBackgroundUniqueId") => {
                             *val = Value::from(background.to_string())
                         }
@@ -289,7 +321,9 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
                         Some("readSubTutorialIdCsv") if sub_tutorials.is_some() => {
                             *val = Value::from(sub_tutorials.clone().unwrap_or_default())
                         }
-                        Some("lastPlayedMainQuestEpisodeId") => *val=Value::from(last_episode.to_string()),
+                        Some("lastPlayedMainQuestEpisodeId") => {
+                            *val = Value::from(last_episode.to_string())
+                        }
                         Some("userNameChangeCount") => *val = Value::from(changes.to_string()),
                         Some("ownerStatus") => *val = Value::from(status.to_string()),
                         Some("todaySkipInformationVisualIdCsv") => {
@@ -374,7 +408,11 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
                 Value::from(id.to_string()),
                 Value::from("1"),
                 Value::from(id.to_string()),
-                Value::from("0"),
+                Value::from(if crate::mission::reward_received(db, 1, id)? {
+                    "1"
+                } else {
+                    "0"
+                }),
                 Value::from("0"),
                 Value::from(rate.to_string()),
                 Value::from(0),
@@ -477,7 +515,6 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
     Ok(response)
 }
 
-
 /// Builds a roster response for one player and keeps pre-existing unit instances not represented in the master snapshot.
 pub fn preserve_existing_units(
     db: &Connection,
@@ -490,11 +527,20 @@ pub fn preserve_existing_units(
     }
     let header: Vec<String> = response
         .as_map()
-        .and_then(|entries| entries.iter().find(|(key, _)| key.as_str() == Some("header")))
+        .and_then(|entries| {
+            entries
+                .iter()
+                .find(|(key, _)| key.as_str() == Some("header"))
+        })
         .and_then(|(_, value)| value.as_array())
         .ok_or("missing roster response header")?
         .iter()
-        .map(|field| field.as_str().map(str::to_owned).ok_or("invalid roster response field".to_owned()))
+        .map(|field| {
+            field
+                .as_str()
+                .map(str::to_owned)
+                .ok_or("invalid roster response field".to_owned())
+        })
         .collect::<Result<_, _>>()?;
     let column = |name: &str| {
         header
@@ -518,14 +564,23 @@ pub fn preserve_existing_units(
     };
     let mut seen: std::collections::HashSet<String> = rows
         .iter()
-        .filter_map(|row| row.as_array()?.get(unique_index)?.as_str().map(str::to_owned))
+        .filter_map(|row| {
+            row.as_array()?
+                .get(unique_index)?
+                .as_str()
+                .map(str::to_owned)
+        })
         .collect();
     let mut query = db
         .prepare("SELECT id,unit_id,level FROM units WHERE player_id=?1 ORDER BY id")
         .map_err(|e| e.to_string())?;
     let units = query
         .query_map([player_id], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
         })
         .map_err(|e| e.to_string())?;
     for unit in units {

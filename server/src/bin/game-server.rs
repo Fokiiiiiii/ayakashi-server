@@ -94,7 +94,10 @@ async fn handle(
 fn attach_master(db: &Connection, path: &std::path::Path) -> Result<(), Box<dyn Error>> {
     let absolute = fs::canonicalize(path)?;
     let path = absolute.to_str().ok_or("invalid master path")?;
-    let path = path.strip_prefix(r"\\?\").unwrap_or(path).replace('\\', "/");
+    let path = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(path)
+        .replace('\\', "/");
     let mut uri = String::from("file:");
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || b"/-._~:".contains(&byte) {
@@ -107,7 +110,9 @@ fn attach_master(db: &Connection, path: &std::path::Path) -> Result<(), Box<dyn 
     uri.push_str("?mode=ro");
     db.execute("ATTACH DATABASE ?1 AS master_store", [uri])?;
     for table in ["master_cache", "master_versions", "master_data"] {
-        db.execute_batch(&format!("CREATE TEMP VIEW {table} AS SELECT * FROM master_store.{table}"))?;
+        db.execute_batch(&format!(
+            "CREATE TEMP VIEW {table} AS SELECT * FROM master_store.{table}"
+        ))?;
         db.prepare(&format!("SELECT * FROM {table} LIMIT 0"))?;
     }
     Ok(())
@@ -126,11 +131,21 @@ mod split_tests {
         }
         {
             let db = Connection::open_in_memory().unwrap();
-            db.execute_batch("CREATE TABLE master_cache(name TEXT); INSERT INTO master_cache VALUES('old');").unwrap();
+            db.execute_batch(
+                "CREATE TABLE master_cache(name TEXT); INSERT INTO master_cache VALUES('old');",
+            )
+            .unwrap();
             attach_master(&db, &path).unwrap();
-            let value: String = db.query_row("SELECT name FROM master_cache", [], |r| r.get(0)).unwrap();
+            let value: String = db
+                .query_row("SELECT name FROM master_cache", [], |r| r.get(0))
+                .unwrap();
             assert_eq!(value, "new");
-            assert!(db.execute("INSERT INTO master_store.master_cache VALUES('forbidden')", []).is_err());
+            assert!(db
+                .execute(
+                    "INSERT INTO master_store.master_cache VALUES('forbidden')",
+                    []
+                )
+                .is_err());
         }
         fs::remove_file(path).unwrap();
     }
@@ -142,9 +157,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if args.len() != 3 && args.len() != 4 {
         return Err("usage: game-server PLAYER.sqlite COMMON_TOKEN.bin [MASTER.sqlite]".into());
     }
-    let db = Connection::open_with_flags(&args[1], OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI)?;
+    let db = Connection::open_with_flags(
+        &args[1],
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI,
+    )?;
     if args.len() == 4 {
-        if fs::canonicalize(&args[1])? == fs::canonicalize(&args[3])? { return Err("player and master paths must differ".into()); }
+        if fs::canonicalize(&args[1])? == fs::canonicalize(&args[3])? {
+            return Err("player and master paths must differ".into());
+        }
         attach_master(&db, std::path::Path::new(&args[3]))?;
     } else {
         for table in ["master_cache", "master_versions", "master_data"] {

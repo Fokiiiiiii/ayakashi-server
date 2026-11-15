@@ -1,7 +1,21 @@
+#[path = "../src/alias.rs"]
+mod alias;
+#[path = "../src/equipment.rs"]
+mod equipment;
 #[path = "../src/gacha.rs"]
 mod gacha;
+#[path = "../src/guild_organize.rs"]
+mod guild_organize;
 #[path = "../src/home.rs"]
 mod home;
+#[path = "../src/items.rs"]
+mod items;
+#[path = "../src/mission.rs"]
+mod mission;
+#[path = "../src/player_progress.rs"]
+mod player_progress;
+#[path = "../src/rewards.rs"]
+mod rewards;
 use rusqlite::Connection;
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,6 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 fn setup() -> (Connection, Value) {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch("CREATE TABLE players(id INTEGER PRIMARY KEY,name TEXT,tutorial_step INTEGER,ap INTEGER,max_ap INTEGER,ap_updated_at INTEGER,name_change_count INTEGER,owner_status INTEGER,selected_background_id INTEGER,last_played_episode INTEGER,free_stones INTEGER,game_money INTEGER);
+        CREATE TABLE player_galleries(gallery_unique_id INTEGER PRIMARY KEY,player_id INTEGER,gallery_id INTEGER);
         CREATE TABLE player_backgrounds(id INTEGER PRIMARY KEY,player_id INTEGER,background_id INTEGER);
         CREATE TABLE player_aliases(player_id INTEGER,alias_id INTEGER,amount INTEGER,looked INTEGER,PRIMARY KEY(player_id,alias_id));
         CREATE TABLE units(id INTEGER PRIMARY KEY,player_id INTEGER,unit_id INTEGER,level INTEGER);
@@ -16,7 +31,38 @@ fn setup() -> (Connection, Value) {
         CREATE TABLE quest_progress(player_id INTEGER,episode_id INTEGER,status INTEGER,PRIMARY KEY(player_id,episode_id));
         CREATE TABLE mission_progress(player_id INTEGER,mission_id INTEGER,progress_rate REAL);
         CREATE TABLE player_features(player_id INTEGER,feature TEXT,value BLOB);
+        CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB);
         INSERT INTO players VALUES(1,'test',7,4,10,0,2,3,1,0,123456,654321); INSERT INTO player_backgrounds VALUES(1,1,3);").unwrap();
+    items::initialize_schema(&db).unwrap();
+    let user_levels = rmpv::Value::Array(vec![
+        rmpv::Value::Array(vec![
+            rmpv::Value::from("userLevelId"),
+            rmpv::Value::from("needTotalExperience"),
+            rmpv::Value::from("maxAp"),
+        ]),
+        rmpv::Value::Array(vec![
+            rmpv::Value::from("1"),
+            rmpv::Value::from("0"),
+            rmpv::Value::from("20"),
+        ]),
+        rmpv::Value::Array(vec![
+            rmpv::Value::from("2"),
+            rmpv::Value::from("500"),
+            rmpv::Value::from("21"),
+        ]),
+        rmpv::Value::Array(vec![
+            rmpv::Value::from("3"),
+            rmpv::Value::from("9876"),
+            rmpv::Value::from("22"),
+        ]),
+    ]);
+    let mut user_level_bytes = Vec::new();
+    rmpv::encode::write_value(&mut user_level_bytes, &user_levels).unwrap();
+    db.execute(
+        "INSERT INTO master_cache(name,records_messagepack) VALUES('uslm',?1)",
+        [user_level_bytes],
+    )
+    .unwrap();
     (
         db,
         serde_json::from_str(include_str!("../contracts/home.json")).unwrap(),
@@ -36,9 +82,21 @@ fn owner_ap_count_and_recovery_are_database_driven() {
     let get = || home::build(&db, &contracts, "/api/OwnerInfoFetch").unwrap();
     let v = get();
     let data = field(&v, "data");
-    assert_eq!(field(data, "freePaymentStoneCount").as_str(), Some("123456"));
+    assert_eq!(
+        field(data, "freePaymentStoneCount").as_str(),
+        Some("123456")
+    );
     assert_eq!(field(data, "gameMoneyCount").as_str(), Some("654321"));
     assert_eq!(field(data, "userExperience").as_str(), Some("0"));
+    assert_eq!(field(data, "userLevelId").as_str(), Some("1"));
+    assert_eq!(field(data, "settingsAliasId").as_str(), Some("0"));
+    assert_eq!(field(data, "settingsAliasCount").as_str(), Some("0"));
+    let max_ap: i64 = db
+        .query_row("SELECT max_ap FROM players WHERE id=1", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(max_ap, 20);
     db.execute(
         "INSERT INTO player_features(player_id,feature,value) VALUES(1,'user_experience',?1)",
         [b"9876".as_slice()],
@@ -49,6 +107,13 @@ fn owner_ap_count_and_recovery_are_database_driven() {
         field(field(&v, "data"), "userExperience").as_str(),
         Some("9876")
     );
+    assert_eq!(field(field(&v, "data"), "userLevelId").as_str(), Some("3"));
+    let max_ap: i64 = db
+        .query_row("SELECT max_ap FROM players WHERE id=1", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(max_ap, 22);
     assert_eq!(
         field(data, "selectedMyPageBackgroundUniqueId").as_str(),
         Some("1")

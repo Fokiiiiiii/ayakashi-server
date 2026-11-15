@@ -1,5 +1,5 @@
-use rmpv::Value;
 use base64::{engine::general_purpose::URL_SAFE, Engine};
+use rmpv::Value;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::{io::Cursor, sync::Mutex};
 use uuid::Uuid;
@@ -53,9 +53,13 @@ fn migrate_database(db: &mut Connection) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     crate::equipment::initialize_schema(&tx)?;
+    crate::items::initialize_schema(&tx)?;
+    crate::gallery::initialize_schema(&tx)?;
+    crate::purchase::initialize_schema(&tx)?;
+    crate::presents::initialize_schema(&tx)?;
+    crate::friends::initialize_schema(&tx)?;
     tx.commit().map_err(|e| e.to_string())
 }
-
 
 fn ensure_roster(db: &mut Connection, player_id: i64) -> Result<(), String> {
     let features: i64 = db
@@ -70,7 +74,6 @@ fn ensure_roster(db: &mut Connection, player_id: i64) -> Result<(), String> {
     }
     Ok(())
 }
-
 
 fn sort_settings_fetch(
     db: &Connection,
@@ -92,7 +95,10 @@ fn sort_settings_fetch(
         ("ownerUniqueId", "numeric_string"),
         ("sortSettingsSaveUniqueId", "numeric_string"),
     ] {
-        if fields.get(name).and_then(|field| field.get("type")).and_then(serde_json::Value::as_str)
+        if fields
+            .get(name)
+            .and_then(|field| field.get("type"))
+            .and_then(serde_json::Value::as_str)
             != Some(expected_type)
         {
             return Err(format!("invalid sort settings fetch field: {name}"));
@@ -114,8 +120,14 @@ fn sort_settings_fetch(
         Value::from("data"),
         Value::Map(vec![
             (Value::from("encodedBinary"), Value::from(encoded)),
-            (Value::from("ownerUniqueId"), Value::from(player_id.to_string())),
-            (Value::from("sortSettingsSaveUniqueId"), Value::from(if saved.is_some() { "1" } else { "0" })),
+            (
+                Value::from("ownerUniqueId"),
+                Value::from(player_id.to_string()),
+            ),
+            (
+                Value::from("sortSettingsSaveUniqueId"),
+                Value::from(if saved.is_some() { "1" } else { "0" }),
+            ),
         ]),
     )]))
 }
@@ -165,6 +177,13 @@ impl Game {
             return Err("invalid login session".into());
         }
         let mut db = self.database.lock().map_err(|_| "database lock failed")?;
+        let owner_id: i64 = db
+            .query_row(
+                "SELECT id FROM players WHERE signature_id=?1",
+                [signature],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())?;
         let response = match path {
             "/api/DailyCheck" | "/api/LoginBonusCheck" | "/api/OwnerActiveNotify" => {
                 let now = std::time::SystemTime::now()
@@ -178,7 +197,7 @@ impl Game {
                 } else {
                     "last_active"
                 };
-                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (1,?1,?2) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", params![marker,now.to_be_bytes().to_vec()]).map_err(|e| e.to_string())?;
+                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (?1,?2,?3) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", params![owner_id,marker,now.to_be_bytes().to_vec()]).map_err(|e| e.to_string())?;
                 // shortcut: login bonus grants are not implemented; fill from master data before enabling rewards.
                 if path == "/api/LoginBonusCheck" {
                     Value::Map(vec![
@@ -211,8 +230,8 @@ impl Game {
                 for (id, amount) in additions {
                     let old: Option<i64> = tx
                         .query_row(
-                            "SELECT amount FROM player_aliases WHERE player_id=1 AND alias_id=?1",
-                            [id],
+                            "SELECT amount FROM player_aliases WHERE player_id=?1 AND alias_id=?2",
+                            params![owner_id, id],
                             |r| r.get(0),
                         )
                         .optional()
@@ -221,7 +240,7 @@ impl Game {
                         .unwrap_or(0)
                         .checked_add(amount)
                         .ok_or("alias amount overflow")?;
-                    tx.execute("INSERT INTO player_aliases(player_id,alias_id,amount) VALUES (1,?1,?2) ON CONFLICT(player_id,alias_id) DO UPDATE SET amount=excluded.amount",params![id,total]).map_err(|e|e.to_string())?;
+                    tx.execute("INSERT INTO player_aliases(player_id,alias_id,amount) VALUES (?1,?2,?3) ON CONFLICT(player_id,alias_id) DO UPDATE SET amount=excluded.amount",params![owner_id,id,total]).map_err(|e|e.to_string())?;
                 }
                 tx.commit().map_err(|e| e.to_string())?;
                 Value::Map(vec![(Value::from("data"), Value::Array(Vec::new()))])
@@ -233,7 +252,7 @@ impl Game {
                 if new_csv.len() > 8192 {
                     return Err("scene list too large".into());
                 }
-                let saved: Option<Vec<u8>> = db.query_row("SELECT value FROM player_features WHERE player_id=1 AND feature='scene_changes'",[],|r|r.get(0))
+                let saved: Option<Vec<u8>> = db.query_row("SELECT value FROM player_features WHERE player_id=?1 AND feature='scene_changes'",[owner_id],|r|r.get(0))
                     .optional().map_err(|e|e.to_string())?;
                 let old = std::str::from_utf8(saved.as_deref().unwrap_or_default())
                     .map_err(|_| "invalid saved scene list")?;
@@ -250,20 +269,23 @@ impl Game {
                     .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join(",");
-                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (1,'scene_changes',?1) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", [merged.as_bytes()]).map_err(|e|e.to_string())?;
+                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (?1,'scene_changes',?2) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", params![owner_id, merged.as_bytes()]).map_err(|e|e.to_string())?;
                 Value::Map(Vec::new())
             }
             "/api/InformationVisualSkipTargetsUpdate" => {
                 let csv = request["todayVisualIdCsv"]
                     .as_str()
                     .ok_or("missing todayVisualIdCsv")?;
-                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (1,'information_skip',?1) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", [csv.as_bytes()])
+                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (?1,'information_skip',?2) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", params![owner_id, csv.as_bytes()])
                     .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
             }
             "/api/TutorialProgressUpdate" => {
-                db.execute("UPDATE players SET tutorial_step=10000 WHERE id=1", [])
-                    .map_err(|e| e.to_string())?;
+                db.execute(
+                    "UPDATE players SET tutorial_step=10000 WHERE id=?1",
+                    [owner_id],
+                )
+                .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
             }
             "/api/OwnerStatusUpdate" => {
@@ -274,8 +296,8 @@ impl Game {
                     .as_i64()
                     .ok_or("missing disabledOwnerStatus")?;
                 db.execute(
-                    "UPDATE players SET owner_status=(owner_status | ?1) & ~?2 WHERE id=1",
-                    params![enabled, disabled],
+                    "UPDATE players SET owner_status=(owner_status | ?1) & ~?2 WHERE id=?3",
+                    params![enabled, disabled, owner_id],
                 )
                 .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
@@ -289,8 +311,8 @@ impl Game {
                     return Err("invalid userName".into());
                 }
                 db.execute(
-                    "UPDATE players SET name=?1, name_change_count=name_change_count+1 WHERE id=1",
-                    [name],
+                    "UPDATE players SET name=?1, name_change_count=name_change_count+1 WHERE id=?2",
+                    params![name, owner_id],
                 )
                 .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
@@ -320,13 +342,13 @@ impl Game {
                 }
                 let tx = db.transaction().map_err(|e| e.to_string())?;
                 for (id, rate) in updates {
-                    tx.execute("INSERT INTO mission_progress(player_id,mission_id,progress_rate) VALUES (1,?1,?2) ON CONFLICT(player_id,mission_id) DO UPDATE SET progress_rate=excluded.progress_rate", params![id,rate]).map_err(|e| e.to_string())?;
+                    tx.execute("INSERT INTO mission_progress(player_id,mission_id,progress_rate) VALUES (?1,?2,?3) ON CONFLICT(player_id,mission_id) DO UPDATE SET progress_rate=excluded.progress_rate", params![owner_id,id,rate]).map_err(|e| e.to_string())?;
                 }
                 tx.commit().map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
             }
             "/api/ApFlowerPersonalEntry" => {
-                db.execute("INSERT OR IGNORE INTO player_features(player_id,feature,value) VALUES (1,'ap_flower',NULL)", [])
+                db.execute("INSERT OR IGNORE INTO player_features(player_id,feature,value) VALUES (?1,'ap_flower',NULL)", [owner_id])
                     .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
             }
@@ -339,7 +361,7 @@ impl Game {
                 } else {
                     "menu_situation"
                 };
-                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (1,?1,?2) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", params![feature,bytes])
+                db.execute("INSERT INTO player_features(player_id,feature,value) VALUES (?1,?2,?3) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value", params![owner_id,feature,bytes])
                     .map_err(|e| e.to_string())?;
                 Value::Map(Vec::new())
             }
@@ -359,29 +381,395 @@ impl Game {
                 crate::scenario::record_read(&mut db, player, adventure_id, skipped, play_number)?;
                 Value::Map(Vec::new())
             }
-            "/api/UnitListFetch" | "/api/PotentialOpenListFetch" | "/api/BondsBloomProgressFetch" => {
+            "/api/PotentialOpenListFetch" => {
+                crate::growth_extra::potential_open_list(&db, &self.contracts, owner_id)?
+            }
+            "/api/UnitListFetch" | "/api/BondsBloomProgressFetch" => {
                 let player: i64 = db
-                    .query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0))
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
                     .map_err(|e| e.to_string())?;
                 ensure_roster(&mut db, player)?;
                 let roster = crate::roster::build(&db, &self.contracts, path, player)?;
                 crate::home::preserve_existing_units(&db, path, player, roster)?
             }
-            "/api/SettingsChange" | "/api/SettingsFetch" => {
-                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
-                if path == "/api/SettingsChange" { crate::settings::update(&mut db, player, &request)? } else { crate::settings::fetch(&db, &self.contracts, player)? }
+            "/api/AliasChange" | "/api/AliasLook" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/AliasChange" {
+                    crate::alias::change(&mut db, player, &request)?
+                } else {
+                    crate::alias::look(&mut db, player, &request)?
+                }
             }
+            "/api/RaidEventStoryRead" | "/api/RaidEventStoryProgressFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/RaidEventStoryRead" {
+                    let id = request["raidEventStoryId"]
+                        .as_i64()
+                        .ok_or("invalid raidEventStoryId")?;
+                    crate::event_story::set_progress_count(&mut db, player, id, 1)?;
+                    Value::Map(Vec::new())
+                } else {
+                    crate::event_story::fetch_progress(&db, &self.contracts, player)?
+                }
+            }
+            "/api/RaidQuestBossListFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                crate::raid_boss::fetch_list(&db, &self.contracts, player)?
+            }
+            "/api/RaidQuestBossRegister" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                crate::raid_boss::register(&mut db, player, &request)?
+            }
+            "/api/MissionProgressListFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                crate::mission::fetch_progress(&db, &self.contracts, player)?
+            }
+            "/api/ApPotionListFetch"
+            | "/api/BpPotionListFetch"
+            | "/api/ApPotionUse"
+            | "/api/BpPotionUse" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                match path {
+                    "/api/ApPotionListFetch" => crate::items::build_ap_potion_list(&db, player)?,
+                    "/api/BpPotionListFetch" => crate::items::build_bp_potion_list(&db, player)?,
+                    _ => {
+                        let field = if path == "/api/ApPotionUse" {
+                            "apPotionId"
+                        } else {
+                            "bpPotionId"
+                        };
+                        let id = request[field].as_i64().ok_or("invalid potion id")?;
+                        let count = if request["useCount"].is_nil() {
+                            1
+                        } else {
+                            request["useCount"]
+                                .as_i64()
+                                .ok_or("invalid potion useCount")?
+                        };
+                        if path == "/api/ApPotionUse" {
+                            crate::items::use_ap_potion(&mut db, player, id, count)?;
+                        } else {
+                            crate::items::use_bp_potion(&mut db, player, id, count)?;
+                        }
+                        Value::Map(Vec::new())
+                    }
+                }
+            }
+            "/api/MissionRewardReceive" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let ids = request["missionIds"]
+                    .as_array()
+                    .ok_or("invalid missionIds")?
+                    .iter()
+                    .map(|v| v.as_i64().ok_or("invalid missionId".to_owned()))
+                    .collect::<Result<Vec<_>, _>>()?;
+                crate::mission::receive(&mut db, player, &ids)?;
+                Value::Map(Vec::new())
+            }
+            "/api/GachaPickUpSelect" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let id = request["gachaId"].as_i64().ok_or("invalid gachaId")?;
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|e| e.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|e| e.to_string())?;
+                crate::gacha::pickup_select(
+                    &mut db,
+                    player,
+                    id,
+                    &request["targetKinds"],
+                    &request["targetIds"],
+                    now,
+                )?
+            }
+            "/api/GachaBuy" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let id = request["gachaId"].as_i64().ok_or("invalid gachaId")?;
+                let alternate = request["isUseAlternativeTicket"]
+                    .as_bool()
+                    .ok_or("invalid isUseAlternativeTicket")?;
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|e| e.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|e| e.to_string())?;
+                crate::gacha::buy(&mut db, player, id, alternate, now)?
+            }
+            "/api/ShopGoodsMarkerUpdate" | "/api/ShopGoodsMarkerFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/ShopGoodsMarkerUpdate" {
+                    crate::shop_marker::update(&mut db, player, &request)?
+                } else {
+                    crate::shop_marker::fetch(&db, &self.contracts, player)?
+                }
+            }
+            "/api/PaymentItemMarkerUpdate" | "/api/PaymentItemMarkerFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/PaymentItemMarkerUpdate" {
+                    crate::payment_marker::update(&mut db, player, &request)?
+                } else {
+                    crate::payment_marker::fetch(&db, &self.contracts, player)?
+                }
+            }
+            "/api/PaymentItemLiquidateForPassportFree" | "/api/PassportListFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/PaymentItemLiquidateForPassportFree" {
+                    let now = i64::try_from(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_err(|e| e.to_string())?
+                            .as_secs(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    crate::purchase::liquidate_passport_free_at(&mut db, player, now)?;
+                    Value::Map(Vec::new())
+                } else {
+                    crate::purchase::passport_records(&db, &self.contracts, player)?
+                }
+            }
+            "/api/ShopGoodsBuy" | "/api/ShopBuyRecordFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/ShopGoodsBuy" {
+                    let id = request["shopGoodsId"]
+                        .as_i64()
+                        .ok_or("invalid shopGoodsId")?;
+                    let count = request["buyCount"].as_i64().ok_or("invalid buyCount")?;
+                    let now = i64::try_from(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_err(|e| e.to_string())?
+                            .as_secs(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    crate::purchase::buy_shop_goods_at(&mut db, player, id, count, now)?;
+                    Value::Map(Vec::new())
+                } else {
+                    crate::purchase::shop_buy_records(&db, &self.contracts, player)?
+                }
+            }
+            "/api/PartyNameChange" => crate::party_extra::name_change(&mut db, owner_id, &request)?,
+            // Route names inferred from friends.rs action labels; no RE API contract is checked in.
+            "/api/FriendListFetch" => crate::friends::fetch(&db, owner_id)?,
+            "/api/FriendRequest" => crate::friends::request(&mut db, owner_id, &request)?,
+            "/api/FriendRequestCancel" => crate::friends::cancel(&mut db, owner_id, &request)?,
+            "/api/FriendRequestAnswer" => crate::friends::answer(&mut db, owner_id, &request)?,
+            "/api/FriendBreak" => crate::friends::break_friend(&mut db, owner_id, &request)?,
+            "/api/DailyInfoFetch" | "/api/WeeklyInfoFetch" => {
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|error| error.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+                crate::calendar_state::dispatch(
+                    &db,
+                    &self.contracts,
+                    path,
+                    &request,
+                    owner_id,
+                    now,
+                )?
+                .ok_or_else(|| "unsupported calendar endpoint".to_owned())?
+            }
+            "/api/PartyOrganize" | "/api/PartyListFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/PartyOrganize" {
+                    crate::party::organize(&mut db, player, &request)?
+                } else {
+                    crate::party::fetch(&db, &self.contracts, player)?
+                }
+            }
+            "/api/MyPagePartyOrganize" | "/api/MyPagePartyInfoFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/MyPagePartyOrganize" {
+                    crate::mypage::organize(&mut db, player, &request)?
+                } else {
+                    crate::mypage::fetch(&db, &self.contracts, player)?
+                }
+            }
+            "/api/GuildOrganize" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                crate::guild_organize::organize(&mut db, player, &request)?
+            }
+            "/api/SettingsChange" | "/api/SettingsFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/SettingsChange" {
+                    crate::settings::update(&mut db, player, &request)?
+                } else {
+                    crate::settings::fetch(&db, &self.contracts, player)?
+                }
+            }
+            "/api/GalleryListFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                crate::gallery::provision(&mut db, player)?;
+                Value::Map(vec![
+                    (
+                        Value::from("header"),
+                        Value::Array(vec![
+                            Value::from("galleryUniqueId"),
+                            Value::from("ownerUniqueId"),
+                            Value::from("galleryId"),
+                        ]),
+                    ),
+                    (Value::from("datas"), crate::gallery::build(&db, player)?),
+                ])
+            }
+            "/api/PresentListFetch" => crate::presents::build_list(&db, &self.contracts, owner_id)?,
             "/api/RuneListFetch" => {
-                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
                 crate::equipment::build_rune_list(&db, &self.contracts, player)?
             }
             "/api/EquipmentListFetch" => {
-                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
                 crate::equipment::build(&db, &self.contracts, player)?
+            }
+            "/api/EquipmentMaterialListFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                crate::equipment::build_material_list(&db, &self.contracts, player)?
             }
             "/api/SortSettingsSaveInfoUpdate" => {
                 let player: i64 = db
-                    .query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0))
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
                     .map_err(|e| e.to_string())?;
                 // Assumption: like mission/menu saves, the client's encodedBinary update is a MessagePack bin.
                 let Value::Binary(bytes) = &request["encodedBinary"] else {
@@ -399,15 +787,45 @@ impl Game {
             }
             "/api/SortSettingsSaveInfoFetch" => {
                 let player: i64 = db
-                    .query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0))
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
                     .map_err(|e| e.to_string())?;
                 sort_settings_fetch(&db, &self.contracts, player)?
             }
+            "/api/HaremEpisodeWatchDone" | "/api/HaremEpisodePersonalRecordInfoFetch" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/HaremEpisodeWatchDone" {
+                    let watched = request["watchedNumber"]
+                        .as_i64()
+                        .ok_or("invalid watchedNumber")?;
+                    crate::harem_watch::record_watch_done(&mut db, player, watched)?;
+                    Value::Map(Vec::new())
+                } else {
+                    crate::harem_watch::fetch_personal_record(&db, player)?
+                }
+            }
             "/api/HaremBrowse" | "/api/HaremBrowseListFetch" => {
-                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
                 if path == "/api/HaremBrowse" {
                     let harem_id = request["haremId"].as_i64().ok_or("invalid haremId")?;
-                    let browse_number = request["browseNumber"].as_i64().ok_or("invalid browseNumber")?;
+                    let browse_number = request["browseNumber"]
+                        .as_i64()
+                        .ok_or("invalid browseNumber")?;
                     crate::scenario::record_harem_browse(&mut db, player, harem_id, browse_number)?;
                     Value::Map(Vec::new())
                 } else {
@@ -425,11 +843,18 @@ impl Game {
                 crate::scenario::fetch_records(&db, &self.contracts, player)?
             }
             "/api/MainQuestRead" | "/api/PlayedMainQuestUpdate" => {
-                let episode=request["mainQuestEpisodeId"].as_i64().filter(|v|*v>0).ok_or("invalid mainQuestEpisodeId")?;
+                let episode = request["mainQuestEpisodeId"]
+                    .as_i64()
+                    .filter(|v| *v > 0)
+                    .ok_or("invalid mainQuestEpisodeId")?;
                 if path == "/api/MainQuestRead" {
-                    crate::battle::read_adventure(&mut db,1,episode)?;
+                    crate::battle::read_adventure(&mut db, owner_id, episode)?;
                 } else {
-                    db.execute("UPDATE players SET last_played_episode=?1 WHERE id=1",[episode]).map_err(|e|e.to_string())?;
+                    db.execute(
+                        "UPDATE players SET last_played_episode=?1 WHERE id=?2",
+                        [episode, owner_id],
+                    )
+                    .map_err(|e| e.to_string())?;
                 }
                 Value::Map(Vec::new())
             }
@@ -457,9 +882,78 @@ impl Game {
                         .as_secs(),
                 )
                 .map_err(|e| e.to_string())?;
+                let has_event_sessions: bool = db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='event_quest_battle_sessions')",
+                    [], |r| r.get(0),
+                ).map_err(|e| e.to_string())?;
+                if has_event_sessions {
+                    let event_active: bool = db.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM event_quest_battle_sessions WHERE owner_unique_id=?1 AND status='active')",
+                        [player], |r| r.get(0),
+                    ).map_err(|e| e.to_string())?;
+                    if event_active {
+                        return Err("battle already active".into());
+                    }
+                }
                 crate::battle::start(&mut db, player, episode, difficulty, party, now)?;
                 // shortcut: provisional response until the original start response is verified.
                 Value::Map(Vec::new())
+            }
+            "/api/EventQuestProgressFetch" | "/api/EventQuestStart" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if path == "/api/EventQuestProgressFetch" {
+                    let now = i64::try_from(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_err(|e| e.to_string())?
+                            .as_secs(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    crate::event_battle::fetch_progress(&db, &self.contracts, player, now)?
+                } else {
+                    if !request["harvestMemoBinary"].is_nil()
+                        && !matches!(request["harvestMemoBinary"], Value::Binary(_))
+                    {
+                        return Err("invalid harvestMemoBinary".into());
+                    }
+                    let id = |key: &str| {
+                        request[key]
+                            .as_i64()
+                            .filter(|value| (1..=i32::MAX as i64).contains(value))
+                            .ok_or_else(|| format!("invalid {key}"))
+                    };
+                    let event_quest_id = id("eventQuestId")?;
+                    let level_id = id("eventQuestLevelId")?;
+                    let party_id = id("partyUniqueId")?;
+                    let now = i64::try_from(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_err(|e| e.to_string())?
+                            .as_secs(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    let started = crate::event_battle::start(
+                        &mut db,
+                        player,
+                        event_quest_id,
+                        level_id,
+                        party_id,
+                        now,
+                    )?;
+                    Value::Map(vec![
+                        (
+                            Value::from("battleSessionToken"),
+                            Value::from(started.token),
+                        ),
+                        (Value::from("waveId"), Value::from(started.wave_id)),
+                    ])
+                }
             }
             "/api/BattleSessionFetch" => {
                 if !request["extraFetching"].is_nil()
@@ -504,6 +998,32 @@ impl Game {
                 } else {
                     Value::Map(vec![(Value::from("started"), Value::from(false))])
                 }
+            }
+            "/api/EventQuestSucceed" | "/api/EventQuestFail" => {
+                let player: i64 = db
+                    .query_row(
+                        "SELECT id FROM players WHERE signature_id=?1",
+                        [signature],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                let token = request["battleSessionToken"]
+                    .as_str()
+                    .filter(|value| !value.is_empty())
+                    .ok_or("missing battleSessionToken")?;
+                if path == "/api/EventQuestSucceed" {
+                    match &request["dropBonusBinary"] {
+                        Value::Nil | Value::Binary(_) => (),
+                        _ => return Err("invalid dropBonusBinary".into()),
+                    }
+                }
+                crate::event_battle::finish(
+                    &mut db,
+                    player,
+                    token,
+                    path == "/api/EventQuestSucceed",
+                )?;
+                Value::Map(Vec::new())
             }
             "/api/MainQuestSucceed" | "/api/MainQuestFail" => {
                 let player: i64 = db
@@ -627,6 +1147,12 @@ impl Game {
                 let mut data = Vec::new();
                 for row in rows {
                     let (kind, version) = row.map_err(|e| e.to_string())?;
+                    // Local unlock data needs its own version so existing clients refresh the master.
+                    let version = if matches!(kind, 18 | 21 | 118 | 121 | 403) {
+                        version.checked_add(1).ok_or("master version overflow")?
+                    } else {
+                        version
+                    };
                     data.push(Value::Array(vec![
                         Value::from(kind.to_string()),
                         Value::from(version.to_string()),
@@ -670,9 +1196,15 @@ impl Game {
                 };
                 let records =
                     rmpv::decode::read_value(&mut Cursor::new(bytes)).map_err(|e| e.to_string())?;
+                let records =
+                    crate::unlocks::unlock_main_quest_episode_prerequisites(kind, &records)?;
+                let records = crate::events::unlock_event_master_conditions(kind, &records)?;
                 Value::Map(vec![(Value::from("records"), records)])
             }
-            "/api/UnitListFetch" | "/api/PotentialOpenListFetch" | "/api/BondsBloomProgressFetch" => {
+            "/api/PotentialOpenListFetch" => {
+                crate::growth_extra::potential_open_list(&db, &self.contracts, 1)?
+            }
+            "/api/UnitListFetch" | "/api/BondsBloomProgressFetch" => {
                 ensure_roster(&mut db, 1)?;
                 let roster = crate::roster::build(&db, &self.contracts, path, 1)?;
                 crate::home::preserve_existing_units(&db, path, 1, roster)?

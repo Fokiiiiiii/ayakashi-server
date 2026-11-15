@@ -231,6 +231,7 @@ fn reward_preview_uses_quest_wave_enemy_and_drop_masters_without_awarding() {
         vec![
             row(&["waveEnemyId", "waveId", "enemyId"]),
             row(&["7", "1101", "10"]),
+            row(&["9", "1101", "0"]),
             row(&["8", "9999", "11"]),
         ],
     );
@@ -288,7 +289,7 @@ fn reward_preview_uses_quest_wave_enemy_and_drop_masters_without_awarding() {
 }
 
 #[test]
-fn successful_finish_grants_master_rewards_atomically_and_only_once() {
+fn successful_finish_rolls_back_when_progress_missing_and_grants_master_rewards_once() {
     let mut db = Connection::open_in_memory().unwrap();
     db.execute_batch(
         "CREATE TABLE players(id INTEGER PRIMARY KEY, ap INTEGER, max_ap INTEGER, ap_updated_at INTEGER, free_stones INTEGER, game_money INTEGER, signature_id TEXT NOT NULL, cipher_token BLOB NOT NULL, login_session TEXT NOT NULL);
@@ -581,6 +582,78 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
         [battle_rewards],
     )
     .unwrap();
+    db.execute(
+        "DELETE FROM quest_progress WHERE player_id=1 AND episode_id=101",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&mut db, 1, &started.token, Outcome::Success).unwrap_err(),
+        "quest progress missing"
+    );
+    assert_eq!(
+        db.query_row("SELECT status FROM battle_sessions", [], |row| row
+            .get::<_, String>(0))
+            .unwrap(),
+        "active"
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM player_battle_rewards", [], |row| row
+            .get::<_, i64>(
+            0
+        ))
+        .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT free_stones,game_money FROM players WHERE id=1",
+            [],
+            |row| { Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)) }
+        )
+        .unwrap(),
+        (5, 10)
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM player_runes WHERE player_id=1",
+            [],
+            |row| row.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM player_equipments WHERE player_id=1",
+            [],
+            |row| row.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+    assert_eq!(roster_unit_level_experience(&db), ("2".into(), "4".into()));
+    assert_eq!(
+        db.query_row("SELECT level FROM units WHERE id=100", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM player_features WHERE player_id=1 AND feature='user_experience'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap(),
+        0
+    );
+    db.execute(
+        "INSERT INTO quest_progress(player_id,episode_id,status) VALUES(1,101,1)",
+        [],
+    )
+    .unwrap();
+
     finish(&mut db, 1, &started.token, Outcome::Success).unwrap();
     let rewards = {
         let mut statement = db

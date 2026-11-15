@@ -9,14 +9,31 @@ fn request_value(key: &str, value: &Value) -> Result<Option<Value>, String> {
     if value.is_nil() {
         return Ok(None);
     }
+    // shortcut: field types are inferred from names until IL2CPP native type links are available.
     match key {
-        "soundEnabled" if value.is_bool() => Ok(Some(value.clone())),
+        "soundEnabled"
+        | "autoBattleEnabled"
+        | "cutinPlayEnabled"
+        | "myPageBrokenEnabled"
+        | "potentialMultiOpenEnabled"
+            if value.is_bool() =>
+        {
+            Ok(Some(value.clone()))
+        }
         "bgmVolume" | "seVolume" | "voiceVolume" => match value {
             Value::F32(number) if number.is_finite() => Ok(Some(value.clone())),
             Value::F64(number) if number.is_finite() => Ok(Some(value.clone())),
             _ => Err(format!("invalid {key}")),
         },
-        "disabledAdvControlStatus" | "advWindowOpacity" => value
+        "battleSpeed"
+        | "enabledBattleControlStatus"
+        | "disabledBattleControlStatus"
+        | "weaponAutoSaleTarget"
+        | "armorAutoSaleTarget"
+        | "analyzedRecipeAutoSaleTarget"
+        | "enabledAdvControlStatus"
+        | "disabledAdvControlStatus"
+        | "advWindowOpacity" => value
             .as_i64()
             .filter(|number| i32::try_from(*number).is_ok())
             .map(|_| Some(value.clone()))
@@ -27,17 +44,36 @@ fn request_value(key: &str, value: &Value) -> Result<Option<Value>, String> {
 
 fn numeric_string(value: &Value, key: &str) -> Result<String, String> {
     match (key, value) {
-        ("soundEnabled", Value::Boolean(enabled)) => {
-            Ok(if *enabled { "1" } else { "0" }.to_owned())
-        }
+        (
+            "soundEnabled"
+            | "autoBattleEnabled"
+            | "cutinPlayEnabled"
+            | "myPageBrokenEnabled"
+            | "potentialMultiOpenEnabled",
+            Value::Boolean(enabled),
+        ) => Ok(if *enabled { "1" } else { "0" }.to_owned()),
         ("bgmVolume" | "seVolume" | "voiceVolume", Value::F32(number)) if number.is_finite() => {
             Ok(number.to_string())
         }
         ("bgmVolume" | "seVolume" | "voiceVolume", Value::F64(number)) if number.is_finite() => {
             Ok(number.to_string())
         }
-        ("advWindowOpacity" | "disabledAdvControlStatus", Value::Integer(number)) => number
+        (
+            "battleSpeed"
+            | "battleControlStatus"
+            | "advControlStatus"
+            | "enabledBattleControlStatus"
+            | "disabledBattleControlStatus"
+            | "weaponAutoSaleTarget"
+            | "armorAutoSaleTarget"
+            | "analyzedRecipeAutoSaleTarget"
+            | "enabledAdvControlStatus"
+            | "disabledAdvControlStatus"
+            | "advWindowOpacity",
+            Value::Integer(number),
+        ) => number
             .as_i64()
+            .filter(|number| i32::try_from(*number).is_ok())
             .map(|number| number.to_string())
             .ok_or_else(|| format!("invalid saved {key}")),
         _ => Err(format!("invalid saved {key}")),
@@ -57,7 +93,14 @@ pub fn update(db: &mut Connection, player_id: i64, request: &Value) -> Result<Va
         if !seen.insert(key) {
             return Err(format!("duplicate SettingsChange field: {key}"));
         }
-        if matches!(key, "loginSessionToken" | "supportDataFormat" | "platformType" | "ipAddress" | "fetchPolicy") {
+        if matches!(
+            key,
+            "loginSessionToken"
+                | "supportDataFormat"
+                | "platformType"
+                | "ipAddress"
+                | "fetchPolicy"
+        ) {
             continue;
         }
         if let Some(value) = request_value(key, value)? {
@@ -162,11 +205,11 @@ pub fn fetch(
                 "1".to_owned()
             }
         } else {
-            // Assumption: the single fetched control status reflects the last disabled status enum.
-            let saved_name = if name == "advControlStatus" {
-                "disabledAdvControlStatus"
-            } else {
-                name.as_str()
+            // shortcut: fetch has one status per client pair; use disabled until a selector is exposed.
+            let saved_name = match name.as_str() {
+                "advControlStatus" => "disabledAdvControlStatus",
+                "battleControlStatus" => "disabledBattleControlStatus",
+                _ => name.as_str(),
             };
             match saved
                 .iter()

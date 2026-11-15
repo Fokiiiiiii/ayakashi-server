@@ -172,8 +172,11 @@ pub fn preview_rewards(
     for wave_enemy in records_matching(db, "waem", "waveId", wave_id)? {
         let wave_enemy_id = field(&wave_enemy, "waveEnemyId")?;
         let enemy_id = field(&wave_enemy, "enemyId")?;
-        if wave_enemy_id <= 0 || enemy_id <= 0 {
+        if wave_enemy_id <= 0 || enemy_id < 0 {
             return Err("invalid wave enemy master".into());
+        }
+        if enemy_id == 0 {
+            continue;
         }
         let enemy = record(db, "enm", "enemyId", enemy_id)?;
         let group = field(&enemy, "dropGroupId")?;
@@ -800,11 +803,13 @@ pub fn finish(
             let rewards = preview_rewards(&tx, episode, difficulty)?;
             let grants = reward_grants(&tx, &rewards)?;
             store_reward_grants(&tx, session_id, player, party, &grants)?;
-            tx.execute(
+            let updated = tx.execute(
                 "UPDATE quest_progress SET status=status | ?1 WHERE player_id=?2 AND episode_id=?3",
                 params![cleared, player, episode],
-            )
-            .map_err(|e| e.to_string())?;
+            ).map_err(|e| e.to_string())?;
+            if updated != 1 {
+                return Err("quest progress missing".into());
+            }
         }
     }
     tx.commit().map_err(|e| e.to_string())?;

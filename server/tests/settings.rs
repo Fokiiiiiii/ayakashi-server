@@ -127,7 +127,11 @@ fn invalid_and_unknown_values_fail_without_replacing_saved_settings() {
 
     for field in [
         ("soundEnabled", Value::from("true")),
+        ("autoBattleEnabled", Value::from(1)),
+        ("battleSpeed", Value::Boolean(true)),
         ("bgmVolume", Value::F32(f32::NAN)),
+        ("enabledBattleControlStatus", Value::from(i64::MAX)),
+        ("weaponAutoSaleTarget", Value::from(1.5)),
         ("advWindowOpacity", Value::from(i64::MAX)),
         ("notASetting", Value::from(1)),
     ] {
@@ -163,4 +167,78 @@ fn settings_are_scoped_and_nullable_only_updates_do_not_create_a_record() {
     assert_eq!(value(&two, "data", "soundEnabled").as_str(), Some("0"));
     assert_eq!(value(&one, "data", "settingsUniqueId").as_str(), Some("1"));
     assert_eq!(value(&two, "data", "settingsUniqueId").as_str(), Some("0"));
+}
+
+#[test]
+fn settings_change_accepts_client_option_parameter_fields_and_fetches_contract_values() {
+    let mut db = database();
+    let contracts: serde_json::Value =
+        serde_json::from_str(include_str!("../contracts/home.json")).unwrap();
+    let client_fields = vec![
+        ("soundEnabled", Value::Boolean(true)),
+        ("bgmVolume", Value::F32(0.75)),
+        ("seVolume", Value::F64(0.5)),
+        ("voiceVolume", Value::F32(0.25)),
+        ("battleSpeed", Value::from(2)),
+        ("autoBattleEnabled", Value::Boolean(true)),
+        ("cutinPlayEnabled", Value::Boolean(false)),
+        ("myPageBrokenEnabled", Value::Boolean(true)),
+        ("potentialMultiOpenEnabled", Value::Boolean(false)),
+        ("enabledBattleControlStatus", Value::from(3)),
+        ("disabledBattleControlStatus", Value::from(4)),
+        ("weaponAutoSaleTarget", Value::from(1)),
+        ("armorAutoSaleTarget", Value::from(2)),
+        ("analyzedRecipeAutoSaleTarget", Value::from(3)),
+        ("enabledAdvControlStatus", Value::from(5)),
+        ("disabledAdvControlStatus", Value::from(6)),
+        ("advWindowOpacity", Value::from(70)),
+    ];
+    settings::update(&mut db, 1, &settings_request(client_fields.clone())).unwrap();
+
+    let saved_bytes: Vec<u8> = db
+        .query_row(
+            "SELECT value FROM player_features WHERE player_id=1 AND feature='settings'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut saved_reader = saved_bytes.as_slice();
+    let saved = rmpv::decode::read_value(&mut saved_reader).unwrap();
+    let saved = saved.as_map().unwrap();
+    assert_eq!(saved.len(), client_fields.len());
+    for (name, expected) in &client_fields {
+        assert_eq!(
+            saved
+                .iter()
+                .find(|(key, _)| key.as_str() == Some(name))
+                .map(|(_, value)| value),
+            Some(expected),
+            "{name}"
+        );
+    }
+
+    let response = settings::fetch(&db, &contracts, 1).unwrap();
+    for (field, expected) in [
+        ("soundEnabled", "1"),
+        ("bgmVolume", "0.75"),
+        ("seVolume", "0.5"),
+        ("voiceVolume", "0.25"),
+        ("battleSpeed", "2"),
+        ("autoBattleEnabled", "1"),
+        ("cutinPlayEnabled", "0"),
+        ("myPageBrokenEnabled", "1"),
+        ("potentialMultiOpenEnabled", "0"),
+        ("battleControlStatus", "4"),
+        ("advControlStatus", "6"),
+        ("weaponAutoSaleTarget", "1"),
+        ("armorAutoSaleTarget", "2"),
+        ("analyzedRecipeAutoSaleTarget", "3"),
+        ("advWindowOpacity", "70"),
+    ] {
+        assert_eq!(
+            value(&response, "data", field).as_str(),
+            Some(expected),
+            "{field}"
+        );
+    }
 }

@@ -22,6 +22,22 @@ fn database() -> Connection {
         );",
     )
     .unwrap();
+    db.execute_batch(
+        "CREATE TABLE master_cache(name TEXT PRIMARY KEY, records_messagepack BLOB NOT NULL);",
+    )
+    .unwrap();
+    let mut master = Vec::new();
+    rmpv::encode::write_value(
+        &mut master,
+        &Value::Array(vec![
+            Value::Array(vec![Value::from("haremId")]),
+            Value::Array(vec![Value::from("100011")]),
+            Value::Array(vec![Value::from("100012")]),
+        ]),
+    )
+    .unwrap();
+    db.execute("INSERT INTO master_cache VALUES('ham',?1)", [master])
+        .unwrap();
     db
 }
 
@@ -152,16 +168,15 @@ fn harem_browse_persists_per_player_and_ignores_retries_and_old_numbers() {
     assert_eq!(table_count, 0);
 
     for number in [2, 2, 1, 3] {
-        scenario::record_harem_browse(&mut db, 11, 501, number).unwrap();
+        scenario::record_harem_browse(&mut db, 11, 100011, number).unwrap();
     }
-    scenario::record_harem_browse(&mut db, 11, 502, 0).unwrap();
-    scenario::record_harem_browse(&mut db, 22, 501, 2).unwrap();
-    scenario::record_harem_browse(&mut db, 11, i32::MAX as i64, i32::MAX as i64).unwrap();
+    scenario::record_harem_browse(&mut db, 11, 100012, 0).unwrap();
+    scenario::record_harem_browse(&mut db, 22, 100011, 2).unwrap();
 
     assert!(scenario::record_harem_browse(&mut db, 11, 0, 1).is_err());
-    assert!(scenario::record_harem_browse(&mut db, 11, i32::MAX as i64 + 1, 1).is_err());
-    assert!(scenario::record_harem_browse(&mut db, 11, 501, -1).is_err());
-    assert!(scenario::record_harem_browse(&mut db, 11, 501, i32::MAX as i64 + 1).is_err());
+    assert!(scenario::record_harem_browse(&mut db, 11, 501, 1).is_err());
+    assert!(scenario::record_harem_browse(&mut db, 11, 100011, -1).is_err());
+    assert!(scenario::record_harem_browse(&mut db, 11, 100011, i32::MAX as i64 + 1).is_err());
 
     let first = scenario::fetch_harem_browse_records(&db, &harem_contract(), 11).unwrap();
     assert_eq!(
@@ -179,19 +194,17 @@ fn harem_browse_persists_per_player_and_ignores_retries_and_old_numbers() {
         ]
     );
     let rows = first["datas"].as_array().unwrap();
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 2);
     assert_eq!(rows[0][1].as_str(), Some("11"));
-    assert_eq!(rows[0][2].as_str(), Some("501"));
+    assert_eq!(rows[0][2].as_str(), Some("100011"));
     assert_eq!(rows[0][3].as_str(), Some("3"));
-    assert_eq!(rows[1][2].as_str(), Some("502"));
+    assert_eq!(rows[1][2].as_str(), Some("100012"));
     assert_eq!(rows[1][3].as_str(), Some("0"));
-    assert_eq!(rows[2][2].as_str(), Some("2147483647"));
-    assert_eq!(rows[2][3].as_str(), Some("2147483647"));
     assert!(rows[0][0].as_str().unwrap().parse::<i64>().unwrap() > 0);
 
     let second = scenario::fetch_harem_browse_records(&db, &harem_contract(), 22).unwrap();
     assert_eq!(second["datas"].as_array().unwrap().len(), 1);
-    assert_eq!(second["datas"][0][2].as_str(), Some("501"));
+    assert_eq!(second["datas"][0][2].as_str(), Some("100011"));
     assert_eq!(second["datas"][0][3].as_str(), Some("2"));
 }
 

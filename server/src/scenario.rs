@@ -113,7 +113,7 @@ pub fn record_read(
 }
 
 /// Persists a HaremBrowse report in player state.
-/// Assumption: browse_number is a cumulative per-harem sequence; static client evidence is unavailable.
+/// Assumption: browse_number is cumulative per harem; the static endpoint table does not define its counting semantics.
 pub fn record_harem_browse(
     db: &mut Connection,
     player_id: i64,
@@ -130,6 +130,10 @@ pub fn record_harem_browse(
         return Err("invalid browseNumber".into());
     }
 
+    if !master_contains_id(db, "ham", "haremId", harem_id)? {
+        return Err("unknown haremId".into());
+    }
+
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
@@ -144,6 +148,47 @@ pub fn record_harem_browse(
     )
     .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
+}
+
+fn master_contains_id(db: &Connection, cache: &str, field: &str, id: i64) -> Result<bool, String> {
+    let bytes: Vec<u8> = db
+        .query_row(
+            "SELECT records_messagepack FROM master_cache WHERE name=?1",
+            [cache],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("missing {cache} master: {error}"))?;
+    let rows = rmpv::decode::read_value(&mut std::io::Cursor::new(bytes))
+        .map_err(|error| error.to_string())?;
+    let rows = rows.as_array().ok_or("invalid master records")?;
+    let header = rows
+        .first()
+        .and_then(Value::as_array)
+        .ok_or("missing master header")?;
+    let mut indices = header
+        .iter()
+        .enumerate()
+        .filter_map(|(index, value)| (value.as_str() == Some(field)).then_some(index));
+    let index = indices
+        .next()
+        .ok_or_else(|| format!("missing master field: {field}"))?;
+    if indices.next().is_some() {
+        return Err(format!("duplicate master field: {field}"));
+    }
+    for row in rows.iter().skip(1) {
+        let values = row.as_array().ok_or("invalid master row")?;
+        if values.len() != header.len() {
+            return Err("invalid master row length".into());
+        }
+        if values[index]
+            .as_i64()
+            .or_else(|| values[index].as_str().and_then(|value| value.parse().ok()))
+            == Some(id)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub fn fetch_harem_browse_records(

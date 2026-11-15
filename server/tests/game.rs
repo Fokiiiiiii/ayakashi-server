@@ -45,16 +45,65 @@ fn version_response_is_generated_from_current_database() {
         &db,
         "unm",
         7,
-        &["unitId", "unitRarityId", "potentialGroupId", "mindGroupId", "bondsBloomSettingsId"],
+        &[
+            "unitId",
+            "unitRarityId",
+            "potentialGroupId",
+            "mindGroupId",
+            "bondsBloomSettingsId",
+        ],
         &[&["10001", "5", "11", "1110", "7"]],
     );
-    store_master_cache(&db, "unrm", 1, &["unitRarityId", "maxUnitLevelId"], &[&["5", "100"]]);
-    store_master_cache(&db, "unlm", 1, &["unitLevelId", "needTotalExperience"], &[&["100", "4198338"]]);
-    store_master_cache(&db, "reblm", 1, &["bondsLevel", "needTotalExperience"], &[&["50", "10000000"]]);
-    store_master_cache(&db, "spg", 1, &["unitId", "spiritGrade"], &[&["10001", "3"]]);
+    store_master_cache(
+        &db,
+        "uslm",
+        1,
+        &["userLevelId", "needTotalExperience", "maxAp"],
+        &[&["1", "0", "20"]],
+    );
+    store_master_cache(
+        &db,
+        "unrm",
+        1,
+        &["unitRarityId", "maxUnitLevelId"],
+        &[&["5", "100"]],
+    );
+    store_master_cache(
+        &db,
+        "unlm",
+        1,
+        &["unitLevelId", "needTotalExperience"],
+        &[&["100", "4198338"]],
+    );
+    store_master_cache(
+        &db,
+        "reblm",
+        1,
+        &["bondsLevel", "needTotalExperience"],
+        &[&["50", "10000000"]],
+    );
+    store_master_cache(
+        &db,
+        "spg",
+        1,
+        &["unitId", "spiritGrade"],
+        &[&["10001", "3"]],
+    );
     store_master_cache(&db, "mdm", 1, &["mindGroupId", "grade"], &[&["1110", "6"]]);
-    store_master_cache(&db, "popm", 1, &["potentialGroupId", "potentialNodeId"], &[&["11", "901"]]);
-    store_master_cache(&db, "bbsm", 1, &["settingsId", "needExperience"], &[&["7", "5000000"]]);
+    store_master_cache(
+        &db,
+        "popm",
+        1,
+        &["potentialGroupId", "potentialNodeId"],
+        &[&["11", "901"]],
+    );
+    store_master_cache(
+        &db,
+        "bbsm",
+        1,
+        &["settingsId", "needExperience"],
+        &[&["7", "5000000"]],
+    );
     let mut tutorials = Vec::new();
     write_value(
         &mut tutorials,
@@ -334,7 +383,6 @@ fn version_response_is_generated_from_current_database() {
     assert!(game.dispatch("/api/Unimplemented", &request).is_err());
 }
 
-
 #[test]
 fn sort_settings_update_persists_exact_payload_per_authenticated_player() {
     use rusqlite::OpenFlags;
@@ -392,35 +440,23 @@ fn sort_settings_update_persists_exact_payload_per_authenticated_player() {
     )
     .unwrap();
 
-    let first = call(
-        "/api/SortSettingsSaveInfoFetch",
-        "sig-1",
-        "session-1",
-        None,
-    )
-    .unwrap();
+    let first = call("/api/SortSettingsSaveInfoFetch", "sig-1", "session-1", None).unwrap();
     assert_eq!(first["data"]["encodedBinary"].as_str(), Some("AQID"));
     assert_eq!(first["data"]["ownerUniqueId"].as_str(), Some("1"));
-    assert_eq!(first["data"]["sortSettingsSaveUniqueId"].as_str(), Some("1"));
-    let second = call(
-        "/api/SortSettingsSaveInfoFetch",
-        "sig-2",
-        "session-2",
-        None,
-    )
-    .unwrap();
+    assert_eq!(
+        first["data"]["sortSettingsSaveUniqueId"].as_str(),
+        Some("1")
+    );
+    let second = call("/api/SortSettingsSaveInfoFetch", "sig-2", "session-2", None).unwrap();
     assert_eq!(second["data"]["encodedBinary"].as_str(), Some("CQg."));
     assert_eq!(second["data"]["ownerUniqueId"].as_str(), Some("2"));
-    let empty = call(
-        "/api/SortSettingsSaveInfoFetch",
-        "sig-3",
-        "session-3",
-        None,
-    )
-    .unwrap();
+    let empty = call("/api/SortSettingsSaveInfoFetch", "sig-3", "session-3", None).unwrap();
     assert_eq!(empty["data"]["encodedBinary"].as_str(), Some(""));
     assert_eq!(empty["data"]["ownerUniqueId"].as_str(), Some("3"));
-    assert_eq!(empty["data"]["sortSettingsSaveUniqueId"].as_str(), Some("0"));
+    assert_eq!(
+        empty["data"]["sortSettingsSaveUniqueId"].as_str(),
+        Some("0")
+    );
 
     assert!(call(
         "/api/SortSettingsSaveInfoUpdate",
@@ -429,13 +465,7 @@ fn sort_settings_update_persists_exact_payload_per_authenticated_player() {
         Some(("encodedBinary", Value::from("not a binary"))),
     )
     .is_err());
-    let preserved = call(
-        "/api/SortSettingsSaveInfoFetch",
-        "sig-1",
-        "session-1",
-        None,
-    )
-    .unwrap();
+    let preserved = call("/api/SortSettingsSaveInfoFetch", "sig-1", "session-1", None).unwrap();
     assert_eq!(preserved["data"]["encodedBinary"].as_str(), Some("AQID"));
     let unrelated: Vec<u8> = inspect
         .query_row(
@@ -446,7 +476,6 @@ fn sort_settings_update_persists_exact_payload_per_authenticated_player() {
         .unwrap();
     assert_eq!(unrelated, vec![0xab, 0xcd]);
 }
-
 
 #[test]
 fn settings_change_fetch_routes_accept_common_metadata_and_isolate_players() {
@@ -559,11 +588,19 @@ fn settings_change_fetch_routes_accept_common_metadata_and_isolate_players() {
         .iter()
         .map(|(key, _)| key.as_str().unwrap())
         .collect();
-    for metadata in ["loginSessionToken", "supportDataFormat", "platformType", "ipAddress", "fetchPolicy"] {
-        assert!(!saved_keys.contains(&metadata), "stored common metadata: {metadata}");
+    for metadata in [
+        "loginSessionToken",
+        "supportDataFormat",
+        "platformType",
+        "ipAddress",
+        "fetchPolicy",
+    ] {
+        assert!(
+            !saved_keys.contains(&metadata),
+            "stored common metadata: {metadata}"
+        );
     }
 }
-
 
 #[test]
 fn authenticated_roster_fetch_keeps_unknown_and_duplicate_units() {
@@ -589,7 +626,13 @@ fn authenticated_roster_fetch_keeps_unknown_and_duplicate_units() {
         &db,
         "unm",
         1,
-        &["unitId", "unitRarityId", "potentialGroupId", "mindGroupId", "bondsBloomSettingsId"],
+        &[
+            "unitId",
+            "unitRarityId",
+            "potentialGroupId",
+            "mindGroupId",
+            "bondsBloomSettingsId",
+        ],
         &[
             &["10001", "5", "11", "1110", "7"],
             &["10002", "3", "22", "2220", "0"],
@@ -688,8 +731,33 @@ fn authenticated_roster_fetch_keeps_unknown_and_duplicate_units() {
         .unwrap();
     assert_eq!(other_player_level, 5);
 
+    let potential_rows = Value::Array(vec![
+        Value::Array(vec![
+            Value::from("9011"),
+            Value::from("101"),
+            Value::from("901"),
+        ]),
+        Value::Array(vec![
+            Value::from("9012"),
+            Value::from("101"),
+            Value::from("902"),
+        ]),
+        Value::Array(vec![
+            Value::from("9013"),
+            Value::from("103"),
+            Value::from("903"),
+        ]),
+    ]);
+    let mut potential_bytes = Vec::new();
+    write_value(&mut potential_bytes, &potential_rows).unwrap();
+    inspect
+        .execute(
+            "INSERT INTO player_features(player_id,feature,value) VALUES(1,'max_roster_potential',?1) ON CONFLICT(player_id,feature) DO UPDATE SET value=excluded.value",
+            [potential_bytes],
+        )
+        .unwrap();
     let potential = fetch("/api/PotentialOpenListFetch", "sig-1", "session-1");
-    assert_eq!(potential["datas"].as_array().unwrap().len(), 3);
+    assert_eq!(potential["datas"], potential_rows);
     let bloom = fetch("/api/BondsBloomProgressFetch", "sig-2", "session-2");
     assert_eq!(bloom["datas"].as_array().unwrap().len(), 1);
     assert_eq!(bloom["datas"][0][1].as_str(), Some("2"));
@@ -704,7 +772,10 @@ fn authenticated_roster_fetch_keeps_unknown_and_duplicate_units() {
             .count(),
         2
     );
-    let unknown = rows.iter().find(|row| row[2].as_str() == Some("99902")).unwrap();
+    let unknown = rows
+        .iter()
+        .find(|row| row[2].as_str() == Some("99902"))
+        .unwrap();
     assert_eq!(unknown[0].as_str(), Some("202"));
     assert_eq!(unknown[1].as_str(), Some("2"));
     assert_eq!(unknown[3].as_str(), Some("7"));
@@ -993,6 +1064,18 @@ fn equipment_list_fetch_routes_to_authenticated_players() {
     )
     .unwrap();
 
+    let material_master = Value::Array(vec![
+        Value::Array(vec![Value::from("materialId")]),
+        Value::Array(vec![Value::from("101")]),
+    ]);
+    let mut material_master_bytes = Vec::new();
+    write_value(&mut material_master_bytes, &material_master).unwrap();
+    db.execute(
+        "INSERT INTO master_cache VALUES('eqmm', ?1)",
+        [&material_master_bytes],
+    )
+    .unwrap();
+
     let game = Game::new(db, vec![0; 48]).unwrap();
     let inspect = Connection::open_with_flags(uri, flags).unwrap();
     for table in ["player_equipments", "player_enchantments"] {
@@ -1023,6 +1106,13 @@ fn equipment_list_fetch_routes_to_authenticated_players() {
             )
             .unwrap();
     }
+    inspect
+        .execute(
+            "INSERT INTO player_equipment_materials(player_id,material_id,having_count)
+             VALUES(1,101,3),(2,101,7)",
+            [],
+        )
+        .unwrap();
 
     for (signature, session, expected_owner, equipment_id, enchant_id, is_weapon) in [
         ("sig1", "session1", "1", "equipment-1", "enchant-1", true),
@@ -1055,4 +1145,1057 @@ fn equipment_list_fetch_routes_to_authenticated_players() {
         assert_eq!(result["enchantDatas"][0][0].as_str(), Some(enchant_id));
         assert_eq!(result["enchantDatas"][0][1].as_str(), Some(expected_owner));
     }
+
+    for (signature, session, expected_owner, expected_count) in [
+        ("sig1", "session1", "1", "3"),
+        ("sig2", "session2", "2", "7"),
+    ] {
+        let (cipher_token, _) = game.credentials(signature).unwrap();
+        let request = Value::Map(vec![(
+            Value::from("loginSessionToken"),
+            Value::from(session),
+        )]);
+        let mut request_bytes = Vec::new();
+        write_value(&mut request_bytes, &request).unwrap();
+        let response = game
+            .dispatch_guest("/api/EquipmentMaterialListFetch", &request_bytes, signature)
+            .unwrap();
+        let plaintext = unpack_binary(&cipher_token, &response.body).unwrap();
+        let result = read_value(&mut Cursor::new(plaintext)).unwrap();
+        assert_eq!(
+            result["header"].as_array().unwrap()[1].as_str(),
+            Some("ownerUniqueId")
+        );
+        let rows = result["datas"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0][0].as_str().unwrap().parse::<i64>().unwrap() > 0);
+        assert_eq!(rows[0][1].as_str(), Some(expected_owner));
+        assert_eq!(rows[0][2].as_str(), Some("101"));
+        assert_eq!(rows[0][3].as_str(), Some(expected_count));
+    }
+}
+
+#[test]
+fn shop_goods_buy_and_record_fetch_are_authenticated_encrypted_and_player_scoped() {
+    use rusqlite::OpenFlags;
+
+    let uri = "file:shop_goods_route_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            signature_id TEXT NOT NULL UNIQUE,
+            cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL,
+            free_stones INTEGER NOT NULL,
+            game_money INTEGER NOT NULL
+         );
+         CREATE TABLE master_cache(
+            name TEXT PRIMARY KEY,
+            records_messagepack BLOB NOT NULL,
+            version_code INTEGER NOT NULL
+         );
+         INSERT INTO players VALUES(1,'one','sig-one',zeroblob(48),'session-one',10,20);
+         INSERT INTO players VALUES(2,'two','sig-two',zeroblob(48),'session-two',30,40);",
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE players SET cipher_token=?1 WHERE id=1",
+        [vec![1_u8; 48]],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE players SET cipher_token=?1 WHERE id=2",
+        [vec![2_u8; 48]],
+    )
+    .unwrap();
+    store_master_cache(
+        &db,
+        "shgm",
+        1,
+        &[
+            "shopGoodsId",
+            "rewardKind",
+            "rewardId",
+            "rewardAmount",
+            "priceKind",
+            "priceId",
+            "priceAmount",
+            "saleStartTime",
+            "saleEndTime",
+            "buyableCondition",
+            "buyableCycleKind",
+            "buyableLimitCount",
+            "buyableTermKind",
+            "buyableTermValue1",
+            "buyableTermValue2",
+            "limitedTimeShopConditionId",
+        ],
+        &[&[
+            "200", "13", "0", "3", "1", "0", "500", "0", "0", "0", "0", "-1", "1", "0", "0", "0",
+        ]],
+    );
+
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![9; 48]).unwrap();
+    let (cipher_one, session_one) = game.credentials("sig-one").unwrap();
+    let (cipher_two, session_two) = game.credentials("sig-two").unwrap();
+
+    let send = |path: &str,
+                signature: &str,
+                session: &str,
+                fields: Vec<(&str, Value)>|
+     -> Result<ayakashi_re::game::GameResponse, String> {
+        let mut map = vec![(Value::from("loginSessionToken"), Value::from(session))];
+        map.extend(
+            fields
+                .into_iter()
+                .map(|(key, value)| (Value::from(key), value)),
+        );
+        let mut request = Vec::new();
+        write_value(&mut request, &Value::Map(map)).map_err(|e| e.to_string())?;
+        game.dispatch_guest(path, &request, signature)
+    };
+    let decode = |response: &ayakashi_re::game::GameResponse, cipher: &[u8]| {
+        let plaintext = unpack_binary(cipher, &response.body).unwrap();
+        read_value(&mut Cursor::new(plaintext)).unwrap()
+    };
+
+    assert!(send(
+        "/api/ShopGoodsBuy",
+        "sig-one",
+        &session_two,
+        vec![
+            ("shopGoodsId", Value::from(200)),
+            ("buyCount", Value::from(2)),
+        ],
+    )
+    .is_err());
+
+    let buy = send(
+        "/api/ShopGoodsBuy",
+        "sig-one",
+        &session_one,
+        vec![
+            ("shopGoodsId", Value::from(200)),
+            ("buyCount", Value::from(2)),
+        ],
+    )
+    .unwrap();
+    assert_eq!(buy.content_type, "application/octet-stream");
+    assert_eq!(
+        decode(&buy, &cipher_one),
+        Value::Map(Vec::new()),
+        "ShopGoodsBuy response should be binary encrypted"
+    );
+    assert!(unpack_binary(&cipher_two, &buy.body).is_err());
+
+    let balances: ((i64, i64), (i64, i64)) = (
+        inspect
+            .query_row(
+                "SELECT free_stones,game_money FROM players WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap(),
+        inspect
+            .query_row(
+                "SELECT free_stones,game_money FROM players WHERE id=2",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap(),
+    );
+    assert_eq!(balances, ((16, 20), (30, 40)));
+
+    let records_one = send("/api/ShopBuyRecordFetch", "sig-one", &session_one, vec![]).unwrap();
+    let records_one = decode(&records_one, &cipher_one);
+    assert_eq!(records_one["datas"].as_array().unwrap().len(), 1);
+    assert_eq!(records_one["datas"][0][1].as_str(), Some("1"));
+    assert_eq!(records_one["datas"][0][2].as_str(), Some("200"));
+    assert_eq!(records_one["datas"][0][3].as_str(), Some("2"));
+
+    let records_two = send("/api/ShopBuyRecordFetch", "sig-two", &session_two, vec![]).unwrap();
+    let records_two = decode(&records_two, &cipher_two);
+    assert!(records_two["datas"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn authenticated_legacy_updates_are_scoped_to_the_signing_player() {
+    use rusqlite::OpenFlags;
+
+    let uri = "file:authenticated_legacy_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            tutorial_step INTEGER NOT NULL DEFAULT 0,
+            name_change_count INTEGER NOT NULL DEFAULT 0,
+            owner_status INTEGER NOT NULL DEFAULT 0,
+            last_played_episode INTEGER NOT NULL DEFAULT 0,
+            signature_id TEXT NOT NULL UNIQUE,
+            cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL,
+            free_stones INTEGER NOT NULL DEFAULT 0,
+            game_money INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE TABLE player_features(
+            player_id INTEGER NOT NULL,
+            feature TEXT NOT NULL,
+            value BLOB,
+            PRIMARY KEY(player_id,feature)
+         );
+         CREATE TABLE player_aliases(
+            player_id INTEGER NOT NULL,
+            alias_id INTEGER NOT NULL,
+            amount INTEGER NOT NULL,
+            looked INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(player_id,alias_id)
+         );
+         CREATE TABLE mission_progress(
+            player_id INTEGER NOT NULL,
+            mission_id INTEGER NOT NULL,
+            progress_rate REAL NOT NULL,
+            PRIMARY KEY(player_id,mission_id)
+         );
+         CREATE TABLE quest_progress(
+            player_id INTEGER NOT NULL,
+            episode_id INTEGER NOT NULL,
+            status INTEGER NOT NULL,
+            PRIMARY KEY(player_id,episode_id)
+         );
+         CREATE TABLE master_cache(
+            name TEXT PRIMARY KEY,
+            records_messagepack BLOB NOT NULL,
+            version_code INTEGER NOT NULL
+         );
+         INSERT INTO players(id,name,tutorial_step,owner_status,signature_id,cipher_token,login_session)
+         VALUES(1,'one',41,1,'legacy-sig-1',zeroblob(48),'legacy-session-1');
+         INSERT INTO players(id,name,tutorial_step,owner_status,signature_id,cipher_token,login_session)
+         VALUES(2,'two',7,4,'legacy-sig-2',zeroblob(48),'legacy-session-2');
+         INSERT INTO player_aliases(player_id,alias_id,amount) VALUES(1,900,10);
+         INSERT INTO player_features(player_id,feature,value) VALUES(1,'scene_changes',X'31');
+         INSERT INTO player_features(player_id,feature,value) VALUES(2,'scene_changes',X'32');
+",
+    )
+    .unwrap();
+    store_master_cache(
+        &db,
+        "maqem",
+        1,
+        &["mainQuestEpisodeId", "mainQuestPartKind"],
+        &[&["9001", "2"]],
+    );
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![6; 48]).unwrap();
+
+    let send = |path: &str, fields: Vec<(&str, Value)>| {
+        let mut map = vec![(
+            Value::from("loginSessionToken"),
+            Value::from("legacy-session-2"),
+        )];
+        map.extend(
+            fields
+                .into_iter()
+                .map(|(key, value)| (Value::from(key), value)),
+        );
+        let mut request = Vec::new();
+        write_value(&mut request, &Value::Map(map)).unwrap();
+        game.dispatch_guest(path, &request, "legacy-sig-2")
+    };
+
+    send("/api/DailyCheck", vec![]).unwrap();
+    send(
+        "/api/AliasObtain",
+        vec![
+            ("aliasIds", Value::Array(vec![Value::from(900)])),
+            ("addAmounts", Value::Array(vec![Value::from(2)])),
+        ],
+    )
+    .unwrap();
+    send(
+        "/api/MissionSceneChangeUpdate",
+        vec![("newSceneIdCsv", Value::from("3"))],
+    )
+    .unwrap();
+    send(
+        "/api/InformationVisualSkipTargetsUpdate",
+        vec![("todayVisualIdCsv", Value::from("7,8"))],
+    )
+    .unwrap();
+    send("/api/TutorialProgressUpdate", vec![]).unwrap();
+    send(
+        "/api/OwnerStatusUpdate",
+        vec![
+            ("enabledOwnerStatus", Value::from(2)),
+            ("disabledOwnerStatus", Value::from(0)),
+        ],
+    )
+    .unwrap();
+    send(
+        "/api/UserNameChange",
+        vec![("userName", Value::from("two-new"))],
+    )
+    .unwrap();
+    send(
+        "/api/MissionProgressUpdate",
+        vec![
+            ("missionIds", Value::Array(vec![Value::from(77)])),
+            ("progressRates", Value::Array(vec![Value::F32(0.5)])),
+        ],
+    )
+    .unwrap();
+    send("/api/ApFlowerPersonalEntry", vec![]).unwrap();
+    send(
+        "/api/MissionSituationSaveInfoUpdate",
+        vec![("encodedBinary", Value::Binary(vec![9, 8]))],
+    )
+    .unwrap();
+    send(
+        "/api/MainQuestRead",
+        vec![("mainQuestEpisodeId", Value::from(9001))],
+    )
+    .unwrap();
+    send(
+        "/api/PlayedMainQuestUpdate",
+        vec![("mainQuestEpisodeId", Value::from(9001))],
+    )
+    .unwrap();
+
+    let alias_amount = |player_id| {
+        inspect
+            .query_row(
+                "SELECT amount FROM player_aliases WHERE player_id=?1 AND alias_id=900",
+                [player_id],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(alias_amount(1), 10);
+    assert_eq!(alias_amount(2), 2);
+
+    let scene_changes = |player_id| {
+        inspect
+            .query_row(
+                "SELECT value FROM player_features WHERE player_id=?1 AND feature='scene_changes'",
+                [player_id],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(scene_changes(1), b"1");
+    assert_eq!(scene_changes(2), b"2,3");
+
+    let tutorial_steps: (i64, i64) = inspect
+        .query_row(
+            "SELECT
+                (SELECT tutorial_step FROM players WHERE id=1),
+                (SELECT tutorial_step FROM players WHERE id=2)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(tutorial_steps, (41, 10000));
+
+    let owner_status: (i64, i64) = inspect
+        .query_row(
+            "SELECT
+                (SELECT owner_status FROM players WHERE id=1),
+                (SELECT owner_status FROM players WHERE id=2)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(owner_status, (1, 6));
+
+    let names: (String, String) = inspect
+        .query_row(
+            "SELECT
+                (SELECT name FROM players WHERE id=1),
+                (SELECT name FROM players WHERE id=2)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(names, ("one".into(), "two-new".into()));
+
+    let progress: (i64, i64) = inspect
+        .query_row(
+            "SELECT
+                (SELECT count(*) FROM mission_progress WHERE player_id=1),
+                (SELECT count(*) FROM mission_progress WHERE player_id=2)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(progress, (0, 1));
+
+    for feature in [
+        "daily_check",
+        "information_skip",
+        "ap_flower",
+        "mission_situation",
+    ] {
+        let counts: (i64, i64) = inspect
+            .query_row(
+                "SELECT
+                    (SELECT count(*) FROM player_features WHERE player_id=1 AND feature=?1),
+                    (SELECT count(*) FROM player_features WHERE player_id=2 AND feature=?1)",
+                [feature],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(counts, (0, 1), "feature {feature} must belong to player 2");
+    }
+    let situation: Vec<u8> = inspect
+        .query_row(
+            "SELECT value FROM player_features WHERE player_id=2 AND feature='mission_situation'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(situation, [9, 8]);
+
+    let quest_progress: (i64, i64) = inspect
+        .query_row(
+            "SELECT
+                (SELECT count(*) FROM quest_progress WHERE player_id=1 AND episode_id=9001),
+                (SELECT count(*) FROM quest_progress WHERE player_id=2 AND episode_id=9001)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(quest_progress, (0, 1));
+
+    let played_episode: (i64, i64) = inspect
+        .query_row(
+            "SELECT
+                (SELECT last_played_episode FROM players WHERE id=1),
+                (SELECT last_played_episode FROM players WHERE id=2)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(played_episode, (0, 9001));
+}
+
+#[test]
+fn present_list_fetch_routes_to_authenticated_players_and_preserves_existing_data() {
+    use ayakashi_re::game::Game;
+    use rusqlite::OpenFlags;
+
+    let uri = "file:present_list_api_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            signature_id TEXT NOT NULL UNIQUE,
+            cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL,
+            free_stones INTEGER NOT NULL DEFAULT 100,
+            game_money INTEGER NOT NULL DEFAULT 100
+         );
+         CREATE TABLE player_features(
+            player_id INTEGER NOT NULL,
+            feature TEXT NOT NULL,
+            value BLOB,
+            PRIMARY KEY(player_id,feature)
+         );
+         CREATE TABLE master_cache(
+            name TEXT PRIMARY KEY,
+            records_messagepack BLOB NOT NULL,
+            version_code INTEGER NOT NULL DEFAULT 1
+         );
+         INSERT INTO players VALUES(1,'one','present-sig-1',zeroblob(48),'present-session-1',100,100);
+         INSERT INTO players VALUES(2,'two','present-sig-2',zeroblob(48),'present-session-2',200,200);
+         INSERT INTO player_features(player_id,feature,value) VALUES(1,'preexisting',X'42');",
+    )
+    .unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![4; 48]).unwrap();
+
+    let present_table_exists: i64 = inspect
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='player_presents'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        present_table_exists, 1,
+        "Game::new should initialize presents"
+    );
+    let preserved: Vec<u8> = inspect
+        .query_row(
+            "SELECT value FROM player_features WHERE player_id=1 AND feature='preexisting'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(preserved, [0x42]);
+
+    inspect
+        .execute_batch(
+            "INSERT INTO player_presents(
+                owner_unique_id,reward_kind,reward_id,reward_amount,description,
+                distribution_time,receivable_term,received_time,received_number
+             ) VALUES
+                (1,3,0,4,'pending one',10,100,NULL,0),
+                (1,1,88,1,'history one',11,100,12,1),
+                (2,2,7,3,'pending two',20,200,NULL,0);",
+        )
+        .unwrap();
+
+    let call = |signature: &str, session: &str| {
+        let request = Value::Map(vec![(
+            Value::from("loginSessionToken"),
+            Value::from(session),
+        )]);
+        let mut request_bytes = Vec::new();
+        write_value(&mut request_bytes, &request).unwrap();
+        let response = game
+            .dispatch_guest("/api/PresentListFetch", &request_bytes, signature)
+            .unwrap();
+        let (cipher, _) = game.credentials(signature).unwrap();
+        let plaintext = ayakashi_re::unpack_binary(&cipher, &response.body).unwrap();
+        read_value(&mut Cursor::new(plaintext)).unwrap()
+    };
+
+    let first = call("present-sig-1", "present-session-1");
+    assert_eq!(
+        first["header"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(Value::as_str)
+            .collect::<Vec<_>>(),
+        vec![
+            Some("presentUniqueId"),
+            Some("ownerUniqueId"),
+            Some("rewardKind"),
+            Some("rewardId"),
+            Some("rewardAmount"),
+            Some("description"),
+            Some("distributionTime"),
+            Some("receivableTerm"),
+        ]
+    );
+    assert_eq!(first["datas"].as_array().unwrap().len(), 1);
+    assert_eq!(first["datas"][0][1].as_str(), Some("1"));
+    assert_eq!(first["datas"][0][5].as_str(), Some("pending one"));
+    assert_eq!(first["historyHeader"].as_array().unwrap().len(), 9);
+    assert_eq!(first["historyDatas"].as_array().unwrap().len(), 1);
+    assert_eq!(first["historyDatas"][0][1].as_str(), Some("1"));
+    assert_eq!(first["historyDatas"][0][5].as_str(), Some("history one"));
+
+    let second = call("present-sig-2", "present-session-2");
+    assert_eq!(second["datas"].as_array().unwrap().len(), 1);
+    assert_eq!(second["datas"][0][1].as_str(), Some("2"));
+    assert_eq!(second["datas"][0][5].as_str(), Some("pending two"));
+    assert!(second["historyDatas"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn party_name_change_api_scopes_updates_to_the_authenticated_player() {
+    use ayakashi_re::game::Game;
+    use rusqlite::OpenFlags;
+
+    let uri = "file:party_name_change_api_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            signature_id TEXT NOT NULL UNIQUE,
+            cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL,
+            free_stones INTEGER NOT NULL DEFAULT 100,
+            game_money INTEGER NOT NULL DEFAULT 100
+         );
+         CREATE TABLE player_features(
+            player_id INTEGER NOT NULL,
+            feature TEXT NOT NULL,
+            value BLOB,
+            PRIMARY KEY(player_id,feature)
+         );
+         CREATE TABLE master_cache(
+            name TEXT PRIMARY KEY,
+            records_messagepack BLOB NOT NULL,
+            version_code INTEGER NOT NULL DEFAULT 1
+         );
+         CREATE TABLE parties(
+            id INTEGER PRIMARY KEY,
+            player_id INTEGER NOT NULL,
+            name TEXT NOT NULL
+         );
+         INSERT INTO players VALUES(1,'one','party-sig-1',zeroblob(48),'party-session-1',100,100);
+         INSERT INTO players VALUES(2,'two','party-sig-2',zeroblob(48),'party-session-2',200,200);
+         INSERT INTO parties VALUES(101,1,'one party');
+         INSERT INTO parties VALUES(202,2,'two party');",
+    )
+    .unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![5; 48]).unwrap();
+
+    let call = |signature: &str, session: &str, party_id: i64, name: &str| {
+        let request = Value::Map(vec![
+            (Value::from("loginSessionToken"), Value::from(session)),
+            (Value::from("partyUniqueId"), Value::from(party_id)),
+            (Value::from("name"), Value::from(name)),
+        ]);
+        let mut request_bytes = Vec::new();
+        write_value(&mut request_bytes, &request).unwrap();
+        game.dispatch_guest("/api/PartyNameChange", &request_bytes, signature)
+    };
+
+    let first = call("party-sig-1", "party-session-1", 101, "renamed one").unwrap();
+    let (cipher, _) = game.credentials("party-sig-1").unwrap();
+    let plaintext = ayakashi_re::unpack_binary(&cipher, &first.body).unwrap();
+    assert_eq!(
+        read_value(&mut Cursor::new(plaintext)).unwrap(),
+        Value::Map(Vec::new())
+    );
+
+    call("party-sig-2", "party-session-2", 202, "renamed two").unwrap();
+    assert!(call("party-sig-1", "party-session-1", 202, "stolen name").is_err());
+
+    let names: Vec<(i64, i64, String)> = inspect
+        .prepare("SELECT id,player_id,name FROM parties ORDER BY id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        names,
+        [
+            (101, 1, "renamed one".to_owned()),
+            (202, 2, "renamed two".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn calendar_info_fetch_api_is_authenticated_owner_scoped_and_contract_shaped() {
+    use ayakashi_re::game::Game;
+    use rusqlite::OpenFlags;
+
+    let uri = "file:calendar_info_api_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            signature_id TEXT NOT NULL UNIQUE,
+            cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL,
+            free_stones INTEGER NOT NULL DEFAULT 100,
+            game_money INTEGER NOT NULL DEFAULT 100
+         );
+         CREATE TABLE player_features(
+            player_id INTEGER NOT NULL,
+            feature TEXT NOT NULL,
+            value BLOB,
+            PRIMARY KEY(player_id,feature)
+         );
+         CREATE TABLE master_cache(
+            name TEXT PRIMARY KEY,
+            records_messagepack BLOB NOT NULL,
+            version_code INTEGER NOT NULL DEFAULT 1
+         );
+         INSERT INTO players VALUES(1,'one','calendar-sig-1',zeroblob(48),'calendar-session-1',100,100);
+         INSERT INTO players VALUES(2,'two','calendar-sig-2',zeroblob(48),'calendar-session-2',200,200);",
+    )
+    .unwrap();
+
+    let previous = serde_json::json!({
+        "period": -1_000_000_i64,
+        "unique_id": 42_i64,
+        "last_update_time": 1_i64
+    });
+    let previous = serde_json::to_vec(&previous).unwrap();
+    for feature in ["calendar_daily_v1", "calendar_weekly_v1"] {
+        db.execute(
+            "INSERT INTO player_features(player_id,feature,value) VALUES(1,?1,?2)",
+            rusqlite::params![feature, previous],
+        )
+        .unwrap();
+    }
+
+    let game = Game::new(db, vec![6; 48]).unwrap();
+    let call = |path: &str, signature: &str, session: &str| -> Result<Value, String> {
+        let request = Value::Map(vec![(
+            Value::from("loginSessionToken"),
+            Value::from(session),
+        )]);
+        let mut request_bytes = Vec::new();
+        write_value(&mut request_bytes, &request).map_err(|error| error.to_string())?;
+        let response = game.dispatch_guest(path, &request_bytes, signature)?;
+        let (cipher, _) = game.credentials(signature)?;
+        let plaintext =
+            ayakashi_re::unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plaintext)).map_err(|error| error.to_string())
+    };
+
+    for (path, unique_key, expected_fields) in [
+        (
+            "/api/DailyInfoFetch",
+            "dailyUniqueId",
+            vec![
+                "dailyUniqueId",
+                "equipmentEnhancementCount",
+                "expeditionReservedCount",
+                "gachaBoughtCount",
+                "guardianTalkBonusObtained",
+                "lastUpdateTime",
+                "obtainedGuildPoint",
+                "ownerUniqueId",
+                "specialQuestClearCount",
+            ],
+        ),
+        (
+            "/api/WeeklyInfoFetch",
+            "weeklyUniqueId",
+            vec![
+                "equipmentEnhancementCount",
+                "lastUpdateTime",
+                "ownerUniqueId",
+                "specialQuestClearCount",
+                "weeklyUniqueId",
+            ],
+        ),
+    ] {
+        let first = call(path, "calendar-sig-1", "calendar-session-1").unwrap();
+        let second = call(path, "calendar-sig-2", "calendar-session-2").unwrap();
+        for (response, owner, unique_id) in [(&first, "1", "43"), (&second, "2", "1")] {
+            let data = response["data"].as_map().unwrap();
+            assert_eq!(
+                data.iter()
+                    .map(|(key, _)| key.as_str().unwrap())
+                    .collect::<Vec<_>>(),
+                expected_fields
+            );
+            assert_eq!(response["data"]["ownerUniqueId"].as_str(), Some(owner));
+            assert_eq!(response["data"][unique_key].as_str(), Some(unique_id));
+            assert!(response["data"]["lastUpdateTime"].as_i64().is_some());
+        }
+        for field in expected_fields
+            .iter()
+            .filter(|field| **field != "lastUpdateTime")
+        {
+            assert!(first["data"][*field].as_str().is_some(), "field {field}");
+            assert!(second["data"][*field].as_str().is_some(), "field {field}");
+        }
+    }
+}
+
+#[test]
+fn friends_api_routes_scope_requests_approval_lists_and_removal() {
+    use ayakashi_re::game::Game;
+    use rusqlite::OpenFlags;
+
+    let uri = "file:friends_api_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            signature_id TEXT NOT NULL UNIQUE,
+            cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL,
+            free_stones INTEGER NOT NULL DEFAULT 100,
+            game_money INTEGER NOT NULL DEFAULT 100
+         );
+         CREATE TABLE player_features(
+            player_id INTEGER NOT NULL,
+            feature TEXT NOT NULL,
+            value BLOB,
+            PRIMARY KEY(player_id,feature)
+         );
+         CREATE TABLE master_cache(
+            name TEXT PRIMARY KEY,
+            records_messagepack BLOB NOT NULL,
+            version_code INTEGER NOT NULL DEFAULT 1
+         );
+         INSERT INTO players VALUES(1,'one','friends-sig-1',zeroblob(48),'friends-session-1',100,100);
+         INSERT INTO players VALUES(2,'two','friends-sig-2',zeroblob(48),'friends-session-2',200,200);
+         INSERT INTO players VALUES(3,'three','friends-sig-3',zeroblob(48),'friends-session-3',300,300);",
+    )
+    .unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![7; 48]).unwrap();
+
+    let relation_table_exists: i64 = inspect
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='friend_relations'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        relation_table_exists, 1,
+        "Game::new should initialize friends"
+    );
+
+    let call = |path: &str,
+                signature: &str,
+                session: &str,
+                fields: Vec<(&str, Value)>|
+     -> Result<Value, String> {
+        let mut request_fields = vec![(Value::from("loginSessionToken"), Value::from(session))];
+        request_fields.extend(
+            fields
+                .into_iter()
+                .map(|(key, value)| (Value::from(key), value)),
+        );
+        let mut request_bytes = Vec::new();
+        write_value(&mut request_bytes, &Value::Map(request_fields))
+            .map_err(|error| error.to_string())?;
+        let response = game.dispatch_guest(path, &request_bytes, signature)?;
+        let (cipher, _) = game.credentials(signature)?;
+        let plaintext =
+            ayakashi_re::unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plaintext)).map_err(|error| error.to_string())
+    };
+    let target = |id: i64| vec![("targetOwnerUniqueId", Value::from(id.to_string()))];
+
+    assert_eq!(
+        call(
+            "/api/FriendRequest",
+            "friends-sig-1",
+            "friends-session-1",
+            target(2),
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    let incoming = call(
+        "/api/FriendListFetch",
+        "friends-sig-2",
+        "friends-session-2",
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        incoming["takenFriendUserDatas"]["header"],
+        Value::Array(
+            [
+                "friendUniqueId",
+                "originOwnerUniqueId",
+                "targetOwnerUniqueId",
+                "friendState",
+            ]
+            .into_iter()
+            .map(Value::from)
+            .collect()
+        )
+    );
+    assert!(incoming["givenFriendUserDatas"]["datas"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        incoming["takenFriendUserDatas"]["datas"][0]
+            .as_array()
+            .unwrap(),
+        &[
+            Value::from("1"),
+            Value::from("1"),
+            Value::from("2"),
+            Value::from("1"),
+        ]
+    );
+
+    call(
+        "/api/FriendRequestAnswer",
+        "friends-sig-2",
+        "friends-session-2",
+        vec![
+            ("targetOwnerUniqueId", Value::from("1")),
+            ("answerKind", Value::from("1")),
+        ],
+    )
+    .unwrap();
+    let outgoing = call(
+        "/api/FriendListFetch",
+        "friends-sig-1",
+        "friends-session-1",
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        outgoing["givenFriendUserDatas"]["datas"][0][3].as_str(),
+        Some("3")
+    );
+
+    call(
+        "/api/FriendBreak",
+        "friends-sig-1",
+        "friends-session-1",
+        target(2),
+    )
+    .unwrap();
+    assert!(call(
+        "/api/FriendListFetch",
+        "friends-sig-1",
+        "friends-session-1",
+        Vec::new()
+    )
+    .unwrap()["givenFriendUserDatas"]["datas"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(call(
+        "/api/FriendListFetch",
+        "friends-sig-2",
+        "friends-session-2",
+        Vec::new()
+    )
+    .unwrap()["takenFriendUserDatas"]["datas"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    call(
+        "/api/FriendRequest",
+        "friends-sig-1",
+        "friends-session-1",
+        target(3),
+    )
+    .unwrap();
+    call(
+        "/api/FriendRequestCancel",
+        "friends-sig-1",
+        "friends-session-1",
+        target(3),
+    )
+    .unwrap();
+    assert!(call(
+        "/api/FriendListFetch",
+        "friends-sig-3",
+        "friends-session-3",
+        Vec::new()
+    )
+    .unwrap()["takenFriendUserDatas"]["datas"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn potential_open_list_api_returns_saved_rows_and_keeps_missing_owner_unprovisioned() {
+    use ayakashi_re::game::Game;
+    use rusqlite::OpenFlags;
+
+    let uri = "file:potential_open_list_api_owner_scope_test?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            signature_id TEXT NOT NULL UNIQUE,
+            cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL,
+            free_stones INTEGER NOT NULL DEFAULT 100,
+            game_money INTEGER NOT NULL DEFAULT 100
+         );
+         CREATE TABLE player_features(
+            player_id INTEGER NOT NULL,
+            feature TEXT NOT NULL,
+            value BLOB,
+            PRIMARY KEY(player_id,feature)
+         );
+         CREATE TABLE master_cache(
+            name TEXT PRIMARY KEY,
+            records_messagepack BLOB NOT NULL,
+            version_code INTEGER NOT NULL DEFAULT 1
+         );
+         INSERT INTO players VALUES(1,'one','potential-sig-1',zeroblob(48),'potential-session-1',100,100);
+         INSERT INTO players VALUES(2,'two','potential-sig-2',zeroblob(48),'potential-session-2',200,200);",
+    )
+    .unwrap();
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![8; 48]).unwrap();
+
+    let saved = Value::Array(vec![Value::Array(vec![
+        Value::from("91"),
+        Value::from("12"),
+        Value::from("1001"),
+    ])]);
+    let mut encoded = Vec::new();
+    write_value(&mut encoded, &saved).unwrap();
+    inspect
+        .execute(
+            "INSERT INTO player_features(player_id,feature,value) VALUES(1,'max_roster_potential',?1)",
+            [encoded],
+        )
+        .unwrap();
+
+    let call = |signature: &str, session: &str| {
+        let request = Value::Map(vec![(
+            Value::from("loginSessionToken"),
+            Value::from(session),
+        )]);
+        let mut request_bytes = Vec::new();
+        write_value(&mut request_bytes, &request).unwrap();
+        let response = game
+            .dispatch_guest("/api/PotentialOpenListFetch", &request_bytes, signature)
+            .unwrap();
+        let (cipher, _) = game.credentials(signature).unwrap();
+        let plaintext = ayakashi_re::unpack_binary(&cipher, &response.body).unwrap();
+        read_value(&mut Cursor::new(plaintext)).unwrap()
+    };
+
+    let first = call("potential-sig-1", "potential-session-1");
+    assert_eq!(
+        first["header"],
+        Value::Array(vec![
+            Value::from("potentialOpenUniqueId"),
+            Value::from("unitUniqueId"),
+            Value::from("potentialNodeId"),
+        ])
+    );
+    assert_eq!(first["datas"], saved);
+
+    let second = call("potential-sig-2", "potential-session-2");
+    assert_eq!(
+        second["header"], first["header"],
+        "both owners should receive the same contract header"
+    );
+    assert!(second["datas"].as_array().unwrap().is_empty());
+    let provisioned: i64 = inspect
+        .query_row(
+            "SELECT count(*) FROM player_features WHERE player_id=2 AND feature='max_roster_potential'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        provisioned, 0,
+        "fetch must not provision missing potential state"
+    );
 }

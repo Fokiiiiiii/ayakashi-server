@@ -1,15 +1,39 @@
 //! Protocol and local services recovered from the Android client.
 
+pub mod alias;
 pub mod battle;
+pub mod calendar_state;
 pub mod cdn;
 pub mod equipment;
+pub mod event_battle;
+pub mod event_story;
+pub mod events;
+pub mod exchange;
+pub mod friends;
+pub mod gacha;
+pub mod gallery;
+pub mod game;
+pub mod growth_extra;
+pub mod guild_organize;
+pub mod harem_watch;
+mod home;
+pub mod items;
+pub mod mission;
+pub mod mypage;
+pub mod party;
+pub mod party_extra;
+pub mod payment_marker;
+pub mod player_progress;
+pub mod presents;
+pub mod purchase;
+pub mod raid_boss;
+pub mod rewards;
 pub mod roster;
 pub mod scenario;
-pub mod game;
-pub mod gacha;
-mod home;
 pub mod sdk;
 pub mod settings;
+pub mod shop_marker;
+pub mod unlocks;
 
 use aes::Aes256;
 use base64::{engine::general_purpose::URL_SAFE, Engine};
