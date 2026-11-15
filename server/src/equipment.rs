@@ -1,7 +1,7 @@
 use std::{collections::HashMap, io::Cursor};
 
 use rmpv::Value;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Transaction};
 
 const EQUIPMENT_HEADER: &[&str] = &[
     "equipmentUniqueId",
@@ -27,8 +27,9 @@ const ENCHANT_HEADER: &[&str] = &[
     "enchantableTarget",
     "originRecipeTransferUniqueId",
 ];
+const RUNE_HEADER: &[&str] = &["runeUniqueId", "ownerUniqueId", "runeId", "havingCount"];
 
-/// Creates the owner-scoped inventory tables used by EquipmentListFetch.
+/// Creates the owner-scoped inventory tables used by EquipmentListFetch and RuneListFetch.
 pub fn initialize_schema(db: &Connection) -> Result<(), String> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS player_equipments (
@@ -56,6 +57,16 @@ pub fn initialize_schema(db: &Connection) -> Result<(), String> {
             enchantable_target TEXT NOT NULL,
             origin_recipe_transfer_unique_id TEXT NOT NULL,
             PRIMARY KEY (player_id, enchant_unique_id)
+        );
+        CREATE TABLE IF NOT EXISTS player_equipment_ids (
+            id INTEGER PRIMARY KEY AUTOINCREMENT
+        );
+        CREATE TABLE IF NOT EXISTS player_runes (
+            rune_unique_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            player_id INTEGER NOT NULL REFERENCES players(id),
+            rune_id INTEGER NOT NULL CHECK(rune_id > 0),
+            having_count INTEGER NOT NULL CHECK(having_count > 0),
+            UNIQUE(player_id, rune_id)
         );",
     )
     .map_err(|e| e.to_string())
@@ -140,6 +151,165 @@ pub fn build(
         (Value::from("armorDatas"), Value::Array(armor_rows)),
         (Value::from("enchantHeader"), Value::Array(enchant_header)),
         (Value::from("enchantDatas"), Value::Array(enchant_rows)),
+    ]))
+}
+
+/// Persists one row per owned equipment item inside the caller's transaction.
+pub fn grant_equipment(
+    tx: &Transaction<'_>,
+    player_id: i64,
+    equipment_id: i64,
+    amount: i64,
+) -> Result<(), String> {
+    if player_id <= 0 || equipment_id <= 0 || amount <= 0 {
+        return Err("invalid equipment reward".into());
+    }
+    let player_exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM players WHERE id=?1)",
+            [player_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !player_exists {
+        return Err("equipment reward owner not found".into());
+    }
+    let equipment_id = equipment_id.to_string();
+    let kind = equipment_kinds(tx)?
+        .remove(&equipment_id)
+        .ok_or("equipment ID missing from master data")?;
+    if !matches!(kind.as_str(), "1" | "2") {
+        return Err("unsupported equipment kind".into());
+    }
+
+    let maximum_existing: Option<i64> = tx
+        .query_row(
+            "SELECT MAX(CAST(equipment_unique_id AS INTEGER))
+             FROM player_equipments WHERE CAST(equipment_unique_id AS INTEGER)>0",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let sequence: Option<i64> = tx
+        .query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name='player_equipment_ids'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let maximum_existing = maximum_existing.unwrap_or(0);
+    let sequence = sequence.unwrap_or(0);
+    match maximum_existing.max(sequence).checked_add(amount) {
+        Some(last_id) if last_id <= i32::MAX as i64 => {}
+        _ => return Err("equipment unique ID exhausted".into()),
+    }
+    if maximum_existing > sequence {
+        tx.execute(
+            "INSERT INTO player_equipment_ids(id) VALUES(?1)",
+            [maximum_existing],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    for _ in 0..amount {
+        tx.execute("INSERT INTO player_equipment_ids DEFAULT VALUES", [])
+            .map_err(|e| e.to_string())?;
+        let equipment_unique_id = tx.last_insert_rowid().to_string();
+        tx.execute(
+            "INSERT INTO player_equipments(
+                player_id,equipment_unique_id,equipment_id,equipment_level_id,experience,
+                limit_break_count,locking,obtained_number,forging_enchant_unique_id,acquired_time
+             ) VALUES(?1,?2,?3,'1001','0','0','0','1','0',CAST(strftime('%s','now') AS TEXT))",
+            rusqlite::params![player_id, equipment_unique_id, equipment_id],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Adds Rune counts; Rune inventory is aggregated by (player_id, rune_id).
+pub fn grant_rune(
+    tx: &Transaction<'_>,
+    player_id: i64,
+    rune_id: i64,
+    amount: i64,
+) -> Result<(), String> {
+    if player_id <= 0 || rune_id <= 0 || amount <= 0 {
+        return Err("invalid Rune reward".into());
+    }
+    let player_exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM players WHERE id=?1)",
+            [player_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !player_exists {
+        return Err("Rune reward owner not found".into());
+    }
+    let changed = tx
+        .execute(
+            "INSERT INTO player_runes(player_id,rune_id,having_count) VALUES(?1,?2,?3)
+             ON CONFLICT(player_id,rune_id) DO UPDATE
+             SET having_count=player_runes.having_count+excluded.having_count
+             WHERE player_runes.having_count<=9223372036854775807-excluded.having_count",
+            rusqlite::params![player_id, rune_id, amount],
+        )
+        .map_err(|e| e.to_string())?;
+    if changed != 1 {
+        return Err("Rune count overflow".into());
+    }
+    Ok(())
+}
+
+/// Builds RuneListFetch rows for one local player.
+pub fn build_rune_list(
+    db: &Connection,
+    contracts: &serde_json::Value,
+    player_id: i64,
+) -> Result<Value, String> {
+    if player_id <= 0 {
+        return Err("invalid player ID".into());
+    }
+    let fields = contracts
+        .get("/api/RuneListFetch")
+        .and_then(|value| value.get("fields"))
+        .ok_or("missing RuneListFetch contract")?;
+    let header = contract_header(fields, "header", RUNE_HEADER)?;
+    let mut query = db
+        .prepare(
+            "SELECT rune_unique_id,rune_id,having_count FROM player_runes
+             WHERE player_id=?1 ORDER BY rune_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = query
+        .query_map([player_id], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut datas = Vec::new();
+    for row in rows {
+        let (unique_id, rune_id, count) = row.map_err(|e| e.to_string())?;
+        datas.push(Value::Array(
+            [
+                unique_id.to_string(),
+                player_id.to_string(),
+                rune_id.to_string(),
+                count.to_string(),
+            ]
+            .into_iter()
+            .map(Value::from)
+            .collect(),
+        ));
+    }
+    Ok(Value::Map(vec![
+        (Value::from("header"), Value::Array(header)),
+        (Value::from("datas"), Value::Array(datas)),
     ]))
 }
 

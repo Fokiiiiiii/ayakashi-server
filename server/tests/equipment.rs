@@ -296,3 +296,108 @@ fn lock_change_decodes_personal_id_and_only_updates_owned_equipment() {
     )
     .is_err());
 }
+
+#[test]
+fn equipment_and_rune_rewards_are_saved_and_fetchable_per_player() {
+    let (mut db, contracts) = setup();
+    db.execute(
+        "INSERT INTO player_equipments VALUES(2,'9001','2110001','1001','0','0','0','1','0','100')",
+        [],
+    )
+    .unwrap();
+    let tx = db.transaction().unwrap();
+    equipment::grant_equipment(&tx, 1, 1110001, 2).unwrap();
+    equipment::grant_equipment(&tx, 2, 2110001, 1).unwrap();
+    equipment::grant_rune(&tx, 1, 501, 2).unwrap();
+    equipment::grant_rune(&tx, 1, 501, 3).unwrap();
+    equipment::grant_rune(&tx, 2, 501, 7).unwrap();
+    tx.commit().unwrap();
+
+    let equipment = equipment::build(&db, &contracts, 1).unwrap();
+    let weapons = field(&equipment, "weaponDatas").as_array().unwrap();
+    assert_eq!(weapons.len(), 2);
+    assert_ne!(weapons[0][0], weapons[1][0]);
+    assert!(weapons
+        .iter()
+        .all(|row| row[0].as_str().unwrap().parse::<i64>().unwrap() > 9001));
+    assert!(weapons.iter().all(|row| row[2].as_str() == Some("1110001")));
+    let mut equipment_ids = db
+        .prepare(
+            "SELECT equipment_unique_id FROM player_equipments WHERE equipment_unique_id!='9001'",
+        )
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    equipment_ids.sort_unstable();
+    assert_eq!(equipment_ids.len(), 3);
+    assert!(equipment_ids.windows(2).all(|pair| pair[0] != pair[1]));
+
+    let runes = equipment::build_rune_list(&db, &contracts, 1).unwrap();
+    assert_eq!(
+        strings(field(&runes, "header")),
+        vec![
+            Some("runeUniqueId"),
+            Some("ownerUniqueId"),
+            Some("runeId"),
+            Some("havingCount")
+        ]
+    );
+    assert_eq!(
+        field(&runes, "datas").as_array().unwrap(),
+        &[Value::Array(
+            ["1", "1", "501", "5"]
+                .into_iter()
+                .map(Value::from)
+                .collect()
+        )]
+    );
+    let other_player = equipment::build_rune_list(&db, &contracts, 2).unwrap();
+    assert_eq!(
+        field(&other_player, "datas").as_array().unwrap()[0][3].as_str(),
+        Some("7")
+    );
+}
+
+#[test]
+fn invalid_equipment_and_rune_rewards_are_rejected_without_partial_writes() {
+    let (mut db, _) = setup();
+    let tx = db.transaction().unwrap();
+    assert!(equipment::grant_equipment(&tx, 0, 1110001, 1).is_err());
+    assert!(equipment::grant_equipment(&tx, 1, 0, 1).is_err());
+    assert!(equipment::grant_equipment(&tx, 1, 1110001, 0).is_err());
+    assert!(equipment::grant_rune(&tx, 1, 0, 1).is_err());
+    assert!(equipment::grant_rune(&tx, 1, 501, 0).is_err());
+    assert!(equipment::grant_rune(&tx, 99, 501, 1).is_err());
+    tx.commit().unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM player_equipments", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM player_runes", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn rune_reward_overflow_does_not_change_the_aggregate() {
+    let (mut db, _) = setup();
+    let tx = db.transaction().unwrap();
+    equipment::grant_rune(&tx, 1, 501, i64::MAX).unwrap();
+    assert!(equipment::grant_rune(&tx, 1, 501, 1).is_err());
+    assert_eq!(
+        tx.query_row(
+            "SELECT having_count FROM player_runes WHERE player_id=1 AND rune_id=501",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap(),
+        i64::MAX
+    );
+}
