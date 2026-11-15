@@ -35,6 +35,7 @@ pub mod scenario;
 pub mod sdk;
 pub mod settings;
 pub mod shop_marker;
+pub mod tower_extra;
 pub mod unlocks;
 
 use aes::Aes256;

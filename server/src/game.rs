@@ -737,6 +737,24 @@ impl Game {
                     (Value::from("datas"), crate::gallery::build(&db, player)?),
                 ])
             }
+            "/api/TowerQuestSeasonProgressFetch" => {
+                crate::tower_extra::progress_fetch(&db, &self.contracts, owner_id, path)?
+            }
+            "/api/TowerQuestEntry" => {
+                let season_id = request["towerQuestSeasonId"]
+                    .as_i64()
+                    .filter(|id| (1..=i32::MAX as i64).contains(id))
+                    .ok_or("invalid towerQuestSeasonId")?;
+                let now = i64::try_from(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|error| error.to_string())?
+                        .as_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+                crate::tower_extra::entry(&mut db, owner_id, season_id, now)?;
+                Value::Map(Vec::new())
+            }
             "/api/PresentListFetch" => crate::presents::build_list(&db, &self.contracts, owner_id)?,
             "/api/PresentReceive" => {
                 // shortcut: None=0 is assumed invalid; confirm server behavior for non-General boxes.

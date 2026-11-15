@@ -2810,3 +2810,158 @@ fn raid_api_start_finish_and_session_fetch_are_owner_scoped() {
         .unwrap();
     assert_eq!(hp, 599950);
 }
+
+#[test]
+fn tower_entry_and_season_progress_are_owner_scoped_and_other_fetches_fall_back() {
+    use rusqlite::OpenFlags;
+
+    let uri = "file:tower_entry_api_owner_scope?mode=memory&cache=shared";
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_URI;
+    let db = Connection::open_with_flags(uri, flags).unwrap();
+    db.execute_batch(
+        "CREATE TABLE players(id INTEGER PRIMARY KEY, name TEXT NOT NULL, tutorial_step INTEGER NOT NULL DEFAULT 0,
+            signature_id TEXT NOT NULL UNIQUE, cipher_token BLOB NOT NULL,
+            login_session TEXT NOT NULL, free_stones INTEGER NOT NULL, game_money INTEGER NOT NULL);
+         CREATE TABLE player_features(player_id INTEGER NOT NULL, feature TEXT NOT NULL,
+            value BLOB, PRIMARY KEY(player_id,feature));
+         CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB NOT NULL,version_code INTEGER NOT NULL);
+         INSERT INTO players(id,name,signature_id,cipher_token,login_session,free_stones,game_money)
+            VALUES(1,'one','tower-sig-1',zeroblob(48),'tower-session-1',10,20),
+                  (2,'two','tower-sig-2',zeroblob(48),'tower-session-2',30,40);",
+    ).unwrap();
+    store_master_cache(
+        &db,
+        "tqsm",
+        1,
+        &["towerQuestSeasonId", "openStartTime", "openEndTime"],
+        &[&["1", "0", "4102444800"], &["2", "0", "1"]],
+    );
+    let contracts: serde_json::Value =
+        serde_json::from_str(include_str!("../contracts/home.json")).unwrap();
+    let fallback_paths = [
+        "/api/TowerQuestProgressFetch",
+        "/api/TowerQuestNormalFloorProgressFetch",
+        "/api/TowerQuestNormalProgressFetch",
+        "/api/TowerQuestNormalSkipFetch",
+        "/api/TowerQuestAnotherBattleProgressFetch",
+        "/api/TowerQuestAnotherFloorProgressFetch",
+        "/api/TowerQuestAnotherProgressFetch",
+    ];
+    let inspect = Connection::open_with_flags(uri, flags).unwrap();
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    let call = |path: &str,
+                signature: &str,
+                session: &str,
+                season: Option<Value>|
+     -> Result<Value, String> {
+        let mut fields = vec![(Value::from("loginSessionToken"), Value::from(session))];
+        if let Some(season) = season {
+            fields.push((Value::from("towerQuestSeasonId"), season));
+        }
+        let mut bytes = Vec::new();
+        write_value(&mut bytes, &Value::Map(fields)).unwrap();
+        let response = game.dispatch_guest(path, &bytes, signature)?;
+        let (cipher, _) = game.credentials(signature)?;
+        let plaintext = unpack_binary(&cipher, &response.body).map_err(str::to_owned)?;
+        read_value(&mut Cursor::new(plaintext)).map_err(|e| e.to_string())
+    };
+    let fetch = "/api/TowerQuestSeasonProgressFetch";
+    assert!(
+        call(fetch, "tower-sig-1", "tower-session-1", None).unwrap()["datas"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    for invalid in [
+        None,
+        Some(Value::from("1")),
+        Some(Value::from(0)),
+        Some(Value::from(2)),
+        Some(Value::from(999)),
+    ] {
+        assert!(call(
+            "/api/TowerQuestEntry",
+            "tower-sig-1",
+            "tower-session-1",
+            invalid
+        )
+        .is_err());
+    }
+    assert!(call(
+        "/api/TowerQuestEntry",
+        "tower-sig-1",
+        "tower-session-2",
+        Some(Value::from(1))
+    )
+    .is_err());
+    let exists: i64 = inspect.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='tower_season_progress'",
+        [], |row| row.get(0)
+    ).unwrap();
+    assert_eq!(exists, 0, "failed requests must not create progress");
+    assert_eq!(
+        call(
+            "/api/TowerQuestEntry",
+            "tower-sig-1",
+            "tower-session-1",
+            Some(Value::from(1))
+        )
+        .unwrap(),
+        Value::Map(Vec::new())
+    );
+    let first = call(fetch, "tower-sig-1", "tower-session-1", None).unwrap();
+    let second = call(fetch, "tower-sig-2", "tower-session-2", None).unwrap();
+    let header: Vec<Value> = contracts[fetch]["fields"]["header"]["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|field| Value::from(field.as_str().unwrap()))
+        .collect();
+    assert_eq!(first["header"], Value::Array(header.clone()));
+    assert_eq!(second["header"], Value::Array(header));
+    assert_eq!(first["datas"][0][1].as_i64(), Some(1));
+    assert_eq!(first["datas"][0][2].as_i64(), Some(1));
+    assert_eq!(first["datas"][0][3].as_i64(), Some(0));
+    assert_eq!(first["datas"][0][7].as_bool(), Some(false));
+    assert!(second["datas"].as_array().unwrap().is_empty());
+    inspect
+        .execute(
+            "UPDATE tower_season_progress SET clear_floor_count=4 WHERE owner_id=1",
+            [],
+        )
+        .unwrap();
+    call(
+        "/api/TowerQuestEntry",
+        "tower-sig-1",
+        "tower-session-1",
+        Some(Value::from(1)),
+    )
+    .unwrap();
+    call(
+        "/api/TowerQuestEntry",
+        "tower-sig-2",
+        "tower-session-2",
+        Some(Value::from(1)),
+    )
+    .unwrap();
+    assert_eq!(
+        call(fetch, "tower-sig-1", "tower-session-1", None).unwrap()["datas"][0][3].as_i64(),
+        Some(4)
+    );
+    let second = call(fetch, "tower-sig-2", "tower-session-2", None).unwrap();
+    assert_eq!(second["datas"][0][1].as_i64(), Some(2));
+    assert_eq!(second["datas"][0][3].as_i64(), Some(0));
+    for path in fallback_paths {
+        let response = call(path, "tower-sig-1", "tower-session-1", None).unwrap();
+        let expected: Vec<Value> = contracts[path]["fields"]["header"]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|field| Value::from(field.as_str().unwrap()))
+            .collect();
+        assert_eq!(response["header"], Value::Array(expected), "{path}");
+        assert!(response["datas"].as_array().unwrap().is_empty(), "{path}");
+    }
+}
