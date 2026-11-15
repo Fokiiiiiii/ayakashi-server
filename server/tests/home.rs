@@ -38,6 +38,17 @@ fn owner_ap_count_and_recovery_are_database_driven() {
     let data = field(&v, "data");
     assert_eq!(field(data, "freePaymentStoneCount").as_str(), Some("123456"));
     assert_eq!(field(data, "gameMoneyCount").as_str(), Some("654321"));
+    assert_eq!(field(data, "userExperience").as_str(), Some("0"));
+    db.execute(
+        "INSERT INTO player_features(player_id,feature,value) VALUES(1,'user_experience',?1)",
+        [b"9876".as_slice()],
+    )
+    .unwrap();
+    let v = get();
+    assert_eq!(
+        field(field(&v, "data"), "userExperience").as_str(),
+        Some("9876")
+    );
     assert_eq!(
         field(data, "selectedMyPageBackgroundUniqueId").as_str(),
         Some("1")

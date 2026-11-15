@@ -199,6 +199,26 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
         if ap < 0 || max_ap < 0 || updated < 0 {
             return Err("invalid player AP".into());
         }
+        let experience: Option<Vec<u8>> = db
+            .query_row(
+                "SELECT value FROM player_features WHERE player_id=1 AND feature='user_experience'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let experience = experience
+            .map(|bytes| {
+                std::str::from_utf8(&bytes)
+                    .map_err(|e| e.to_string())?
+                    .parse::<i64>()
+                    .map_err(|e| e.to_string())
+            })
+            .transpose()?
+            .unwrap_or(0);
+        if experience < 0 {
+            return Err("invalid user experience".into());
+        }
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| e.to_string())?
@@ -220,6 +240,7 @@ pub fn build(db: &Connection, contracts: &Schema, path: &str) -> Result<Value, S
                         Some("ap") => *val = Value::from(current.to_string()),
                         Some("freePaymentStoneCount") => *val = Value::from(stones.to_string()),
                         Some("gameMoneyCount") => *val = Value::from(money.to_string()),
+                        Some("userExperience") => *val = Value::from(experience.to_string()),
                         Some("lastApRecoveryTime") => *val = Value::from(recovery_time),
                         Some("havingUnitCount") => *val = Value::from(units.to_string()),
                         Some("selectedMyPageBackgroundUniqueId") => {
