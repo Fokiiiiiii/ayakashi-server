@@ -371,6 +371,10 @@ impl Game {
                 let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
                 if path == "/api/SettingsChange" { crate::settings::update(&mut db, player, &request)? } else { crate::settings::fetch(&db, &self.contracts, player)? }
             }
+            "/api/RuneListFetch" => {
+                let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
+                crate::equipment::build_rune_list(&db, &self.contracts, player)?
+            }
             "/api/EquipmentListFetch" => {
                 let player: i64 = db.query_row("SELECT id FROM players WHERE signature_id=?1", [signature], |row| row.get(0)).map_err(|e| e.to_string())?;
                 crate::equipment::build(&db, &self.contracts, player)?
@@ -521,10 +525,11 @@ impl Game {
                         _ => return Err("invalid dropBonusBinary".into()),
                     }
                 }
-                if path == "/api/MainQuestSucceed" {
-                    return Err("quest rewards not implemented".into());
-                }
-                let outcome = crate::battle::Outcome::Failure;
+                let outcome = if path == "/api/MainQuestSucceed" {
+                    crate::battle::Outcome::Success
+                } else {
+                    crate::battle::Outcome::Failure
+                };
                 crate::battle::finish(&mut db, player, token, outcome)?;
                 // shortcut: provisional response until the original finish response is verified.
                 Value::Map(Vec::new())

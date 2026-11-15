@@ -1,4 +1,9 @@
-use ayakashi_re::battle::{finish, read_adventure, start, Outcome};
+use ayakashi_re::{
+    battle::{finish, read_adventure, start, Outcome},
+    equipment,
+    game::Game,
+    unpack_binary,
+};
 use rmpv::{encode::write_value, Value};
 use rusqlite::Connection;
 
@@ -286,7 +291,7 @@ fn reward_preview_uses_quest_wave_enemy_and_drop_masters_without_awarding() {
 fn successful_finish_grants_master_rewards_atomically_and_only_once() {
     let mut db = Connection::open_in_memory().unwrap();
     db.execute_batch(
-        "CREATE TABLE players(id INTEGER PRIMARY KEY, ap INTEGER, max_ap INTEGER, ap_updated_at INTEGER, free_stones INTEGER, game_money INTEGER);
+        "CREATE TABLE players(id INTEGER PRIMARY KEY, ap INTEGER, max_ap INTEGER, ap_updated_at INTEGER, free_stones INTEGER, game_money INTEGER, signature_id TEXT NOT NULL, cipher_token BLOB NOT NULL, login_session TEXT NOT NULL);
          CREATE TABLE parties(id INTEGER PRIMARY KEY,player_id INTEGER);
          CREATE TABLE master_cache(name TEXT PRIMARY KEY,records_messagepack BLOB);
          CREATE TABLE quest_progress(player_id INTEGER,episode_id INTEGER,status INTEGER,PRIMARY KEY(player_id,episode_id));
@@ -295,11 +300,12 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
          CREATE TABLE units(id INTEGER PRIMARY KEY,player_id INTEGER,unit_id INTEGER,level INTEGER);
          CREATE TABLE player_features(player_id INTEGER,feature TEXT,value BLOB,PRIMARY KEY(player_id,feature));
          ALTER TABLE parties ADD COLUMN unit_id INTEGER;
-         INSERT INTO players VALUES(1,10,20,1000,5,10);
+         INSERT INTO players VALUES(1,10,20,1000,5,10,'sig1',zeroblob(48),'session1'),(2,10,20,1000,5,10,'sig2',zeroblob(48),'session2');
          INSERT INTO parties VALUES(1,1,100);
          INSERT INTO units VALUES(100,1,501,2);",
     )
     .unwrap();
+    equipment::initialize_schema(&db).unwrap();
     let row = |values: &[&str]| {
         values
             .iter()
@@ -313,6 +319,13 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
         )
         .unwrap();
     };
+    store(
+        "eqm",
+        vec![
+            row(&["equipmentKind", "equipmentId"]),
+            row(&["1", "1110001"]),
+        ],
+    );
     store(
         "maqem",
         vec![
@@ -425,6 +438,8 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
             row(&["2001", "77", "3", "0", "42", "0"]),
             row(&["2002", "77", "13", "0", "7", "1"]),
             row(&["2003", "77", "5", "111", "2", "0"]),
+            row(&["2004", "77", "2", "1110001", "2", "0"]),
+            row(&["2005", "77", "99", "1", "1", "0"]),
         ],
     );
 
@@ -448,6 +463,18 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
         })
         .unwrap(),
         (5, 10)
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM player_runes", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM player_equipments", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
     );
     assert_eq!(roster_unit_level_experience(&db), ("2".into(), "4".into()));
     assert_eq!(
@@ -497,6 +524,18 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
         .unwrap(),
         (5, 10)
     );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM player_runes", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM player_equipments", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
     assert_eq!(roster_unit_level_experience(&db), ("2".into(), "4".into()));
     assert_eq!(
         db.query_row(
@@ -519,6 +558,8 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
         ]),
         row(&["2001", "77", "3", "0", "42", "0"]),
         row(&["2002", "77", "13", "0", "7", "1"]),
+        row(&["2003", "77", "5", "111", "2", "0"]),
+        row(&["2004", "77", "2", "1110001", "2", "0"]),
     ]);
     db.execute(
         "UPDATE master_cache SET records_messagepack=?1 WHERE name='itpcm'",
@@ -566,8 +607,32 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
             ("unit_experience".into(), 0, 0, 8, 0),
             ("drop".into(), 3, 0, 42, 2),
             ("drop".into(), 13, 0, 7, 2),
+            ("drop".into(), 5, 111, 2, 2),
+            ("drop".into(), 2, 1110001, 2, 2),
         ]
     );
+
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM player_equipments WHERE player_id=1 AND equipment_id='1110001'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap(),
+        2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT having_count FROM player_runes WHERE player_id=1 AND rune_id=111",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap(),
+        2
+    );
+    let tx = db.transaction().unwrap();
+    equipment::grant_rune(&tx, 2, 222, 9).unwrap();
+    tx.commit().unwrap();
     assert_eq!(
         db.query_row("SELECT status FROM quest_progress", [], |row| row
             .get::<_, i64>(0))
@@ -595,7 +660,7 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
             0
         ))
         .unwrap(),
-        4
+        6
     );
 
     let second = start(&mut db, 1, 101, 1, 1, 1000).unwrap();
@@ -629,6 +694,48 @@ fn successful_finish_grants_master_rewards_atomically_and_only_once() {
             0
         ))
         .unwrap(),
-        7
+        11
     );
+
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM player_equipments WHERE player_id=1 AND equipment_id='1110001'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap(),
+        4
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT having_count FROM player_runes WHERE player_id=1 AND rune_id=111",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap(),
+        4
+    );
+    let game = Game::new(db, vec![0; 48]).unwrap();
+    for (signature, session, owner_id, rune_id, count) in [
+        ("sig1", "session1", "1", "111", "4"),
+        ("sig2", "session2", "2", "222", "9"),
+    ] {
+        let (cipher_token, _) = game.credentials(signature).unwrap();
+        let request = Value::Map(vec![
+            (Value::from("loginSessionToken"), Value::from(session)),
+            (Value::from("supportDataFormat"), Value::from(2)),
+        ]);
+        let mut request_bytes = Vec::new();
+        write_value(&mut request_bytes, &request).unwrap();
+        let response = game
+            .dispatch_guest("/api/RuneListFetch", &request_bytes, signature)
+            .unwrap();
+        let plaintext = unpack_binary(&cipher_token, &response.body).unwrap();
+        let result = rmpv::decode::read_value(&mut std::io::Cursor::new(plaintext)).unwrap();
+        let datas = result["datas"].as_array().unwrap();
+        assert_eq!(datas.len(), 1);
+        assert_eq!(datas[0][1].as_str(), Some(owner_id));
+        assert_eq!(datas[0][2].as_str(), Some(rune_id));
+        assert_eq!(datas[0][3].as_str(), Some(count));
+    }
 }

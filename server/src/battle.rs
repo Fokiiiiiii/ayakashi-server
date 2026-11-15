@@ -684,6 +684,14 @@ fn store_reward_grants(
                 grant.amount
             }
             "unit_experience" => add_party_unit_experience(tx, player, party, grant.amount)?,
+            "drop" if grant.reward_kind == 2 => {
+                crate::equipment::grant_equipment(tx, player, grant.reward_id, grant.amount)?;
+                grant.amount
+            }
+            "drop" if grant.reward_kind == 5 => {
+                crate::equipment::grant_rune(tx, player, grant.reward_id, grant.amount)?;
+                grant.amount
+            }
             "drop" => {
                 let maximum = i64::MAX
                     .checked_sub(grant.amount)
